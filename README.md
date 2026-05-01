@@ -46,6 +46,29 @@ Example enrollment request body:
 OpenAPI docs (FastAPI default):
 - `http://localhost:8000/docs`
 
+## Frontend (React + Tailwind)
+
+Frontend project is in `frontend/` and includes pages for:
+- Health (`GET /health`)
+- Students (full CRUD + `GET /students/{student_id}`)
+- Courses (full CRUD + `GET /courses/{course_id}`)
+- Enrollments (list/filter/create/delete + `GET /enrollments/{enrollment_id}`)
+
+Run frontend locally:
+
+```bash
+cd frontend
+cp .env.example .env
+npm install
+npm run dev
+```
+
+Frontend URL:
+- `http://localhost:5173`
+
+Environment variable:
+- `VITE_API_BASE_URL` (default fallback in code is `http://localhost:8000`)
+
 ## pgAdmin
 
 - URL: `http://localhost:5050`
