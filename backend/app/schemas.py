@@ -1,6 +1,93 @@
 from datetime import datetime
+from typing import Optional
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+
+class StudentCreate(BaseModel):
+    name: str = Field(..., min_length=1)
+    phone: str = Field(..., min_length=1)
+
+    @field_validator("name", "phone", mode="before")
+    @classmethod
+    def strip_whitespace(cls, value):
+        if isinstance(value, str):
+            return value.strip()
+        return value
+
+    @field_validator("name", "phone")
+    @classmethod
+    def not_empty_after_strip(cls, value: str) -> str:
+        if not value or not value.strip():
+            raise ValueError("must not be empty")
+        return value
+
+
+class StudentUpdate(BaseModel):
+    name: Optional[str] = Field(None, min_length=1)
+    phone: Optional[str] = Field(None, min_length=1)
+
+    @field_validator("name", "phone", mode="before")
+    @classmethod
+    def strip_whitespace(cls, value):
+        if isinstance(value, str):
+            return value.strip()
+        return value
+
+    @field_validator("name", "phone")
+    @classmethod
+    def not_empty_after_strip(cls, value: Optional[str]) -> Optional[str]:
+        if value is not None and (not value or not value.strip()):
+            raise ValueError("must not be empty")
+        return value
+
+
+class StudentOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    name: str
+    phone: str
+
+
+class CourseCreate(BaseModel):
+    name: str = Field(..., min_length=1)
+    price: int = Field(..., ge=0)
+    max_seats: int = Field(..., ge=0)
+
+    @field_validator("name", mode="before")
+    @classmethod
+    def strip_name(cls, value):
+        if isinstance(value, str):
+            return value.strip()
+        return value
+
+    @field_validator("name")
+    @classmethod
+    def name_not_empty(cls, value: str) -> str:
+        if not value or not value.strip():
+            raise ValueError("must not be empty")
+        return value
+
+
+class CourseUpdate(BaseModel):
+    name: Optional[str] = Field(None, min_length=1)
+    price: Optional[int] = Field(None, ge=0)
+    max_seats: Optional[int] = Field(None, ge=0)
+
+    @field_validator("name", mode="before")
+    @classmethod
+    def strip_name(cls, value):
+        if isinstance(value, str):
+            return value.strip()
+        return value
+
+    @field_validator("name")
+    @classmethod
+    def name_not_empty(cls, value: Optional[str]) -> Optional[str]:
+        if value is not None and (not value or not value.strip()):
+            raise ValueError("must not be empty")
+        return value
 
 
 class CourseOut(BaseModel):
@@ -13,8 +100,8 @@ class CourseOut(BaseModel):
 
 
 class EnrollmentCreate(BaseModel):
-    student_id: int
-    course_id: int
+    student_id: int = Field(..., gt=0)
+    course_id: int = Field(..., gt=0)
 
 
 class EnrollmentOut(BaseModel):
