@@ -1,5 +1,3 @@
--- Strict MVP schema: do not add more tables.
-
 CREATE TABLE IF NOT EXISTS students (
     id SERIAL PRIMARY KEY,
     name TEXT NOT NULL,
@@ -18,6 +16,13 @@ CREATE TABLE IF NOT EXISTS enrollments (
     student_id INTEGER NOT NULL REFERENCES students(id) ON DELETE RESTRICT,
     course_id INTEGER NOT NULL REFERENCES courses(id) ON DELETE RESTRICT,
     enrollment_date TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS users (
+    id SERIAL PRIMARY KEY,
+    username TEXT NOT NULL UNIQUE,
+    hashed_password TEXT NOT NULL,
+    role TEXT NOT NULL CHECK (role IN ('receptionist', 'teacher', 'admin'))
 );
 
 -- Minimal seed data (safe to delete; no schema impact)

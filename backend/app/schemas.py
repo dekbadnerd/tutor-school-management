@@ -3,6 +3,35 @@ from typing import Optional
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from .models import UserRole
+
+
+class LoginRequest(BaseModel):
+    username: str = Field(..., min_length=1)
+    password: str = Field(..., min_length=1)
+
+    @field_validator("username", mode="before")
+    @classmethod
+    def strip_username(cls, value):
+        if isinstance(value, str):
+            return value.strip()
+        return value
+
+
+class TokenOut(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
+    role: UserRole
+    username: str
+
+
+class CurrentUserOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    username: str
+    role: UserRole
+
 
 class StudentCreate(BaseModel):
     name: str = Field(..., min_length=1)

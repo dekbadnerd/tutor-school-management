@@ -2,8 +2,9 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import func, select
 
+from .auth import hash_password
 from .db import SessionLocal
-from .models import Course, Enrollment, Student
+from .models import Course, Enrollment, Student, User, UserRole
 from .routes import router
 
 app = FastAPI(title="Tutor School Management MVP")
@@ -23,6 +24,15 @@ app.include_router(router)
 async def seed_demo_data() -> None:
 	async with SessionLocal() as session:
 		async with session.begin():
+			for username, role, password in [
+				("admin", UserRole.ADMIN, "admin123"),
+				("reception", UserRole.RECEPTIONIST, "reception123"),
+				("teacher", UserRole.TEACHER, "teacher123"),
+			]:
+				existing_user = await session.scalar(select(User).where(User.username == username))
+				if existing_user is None:
+					session.add(User(username=username, hashed_password=hash_password(password), role=role))
+
 			student_count = await session.scalar(select(func.count()).select_from(Student))
 			if not student_count:
 				session.add_all(

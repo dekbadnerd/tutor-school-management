@@ -5,22 +5,31 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from .auth import create_access_token, verify_password
+from .dependencies import get_current_user, require_roles
 from .db import get_session
-from .models import Course, Enrollment, Student
+from .models import Course, Enrollment, Student, User, UserRole
 from .schemas import (
     CourseAnalytics,
     CourseCreate,
     CourseOut,
     CourseUpdate,
     DashboardStatsOut,
+    CurrentUserOut,
     EnrollmentCreate,
     EnrollmentOut,
+    LoginRequest,
     StudentCreate,
     StudentOut,
     StudentUpdate,
+    TokenOut,
 )
 
 router = APIRouter()
+
+READ_ROLES = (UserRole.ADMIN, UserRole.RECEPTIONIST, UserRole.TEACHER)
+WRITE_STUDENT_ENROLLMENT_ROLES = (UserRole.ADMIN, UserRole.RECEPTIONIST)
+WRITE_COURSE_ROLES = (UserRole.ADMIN,)
 
 
 @router.get("/health")
@@ -28,8 +37,29 @@ async def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
+@router.post("/login", response_model=TokenOut)
+async def login(
+    payload: LoginRequest,
+    session: AsyncSession = Depends(get_session),
+) -> TokenOut:
+    user = await session.scalar(select(User).where(User.username == payload.username))
+    if user is None or not verify_password(payload.password, user.hashed_password):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid username or password")
+
+    access_token = create_access_token(subject=str(user.id), role=user.role.value)
+    return TokenOut(access_token=access_token, role=user.role, username=user.username)
+
+
+@router.get("/me", response_model=CurrentUserOut)
+async def get_me(current_user: User = Depends(get_current_user)) -> CurrentUserOut:
+    return current_user
+
+
 @router.get("/students", response_model=list[StudentOut])
-async def list_students(session: AsyncSession = Depends(get_session)) -> list[StudentOut]:
+async def list_students(
+    session: AsyncSession = Depends(get_session),
+    _current_user: User = Depends(require_roles(*READ_ROLES)),
+) -> list[StudentOut]:
     result = await session.execute(select(Student).order_by(Student.id))
     return list(result.scalars().all())
 
@@ -38,6 +68,7 @@ async def list_students(session: AsyncSession = Depends(get_session)) -> list[St
 async def create_student(
     payload: StudentCreate,
     session: AsyncSession = Depends(get_session),
+    _current_user: User = Depends(require_roles(*WRITE_STUDENT_ENROLLMENT_ROLES)),
 ) -> StudentOut:
     async with session.begin():
         student = Student(name=payload.name, phone=payload.phone)
@@ -48,7 +79,11 @@ async def create_student(
 
 
 @router.get("/students/{student_id}", response_model=StudentOut)
-async def get_student(student_id: int, session: AsyncSession = Depends(get_session)) -> StudentOut:
+async def get_student(
+    student_id: int,
+    session: AsyncSession = Depends(get_session),
+    _current_user: User = Depends(require_roles(*READ_ROLES)),
+) -> StudentOut:
     student = await session.get(Student, student_id)
     if student is None:
         raise HTTPException(status_code=404, detail="Student not found")
@@ -60,6 +95,7 @@ async def update_student(
     student_id: int,
     payload: StudentUpdate,
     session: AsyncSession = Depends(get_session),
+    _current_user: User = Depends(require_roles(*WRITE_STUDENT_ENROLLMENT_ROLES)),
 ) -> StudentOut:
     if payload.name is None and payload.phone is None:
         raise HTTPException(status_code=400, detail="No fields to update")
@@ -80,7 +116,11 @@ async def update_student(
 
 
 @router.delete("/students/{student_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_student(student_id: int, session: AsyncSession = Depends(get_session)) -> Response:
+async def delete_student(
+    student_id: int,
+    session: AsyncSession = Depends(get_session),
+    _current_user: User = Depends(require_roles(*WRITE_STUDENT_ENROLLMENT_ROLES)),
+) -> Response:
     try:
         async with session.begin():
             student = await session.get(Student, student_id)
@@ -96,7 +136,10 @@ async def delete_student(student_id: int, session: AsyncSession = Depends(get_se
 
 
 @router.get("/courses", response_model=list[CourseOut])
-async def list_courses(session: AsyncSession = Depends(get_session)) -> list[CourseOut]:
+async def list_courses(
+    session: AsyncSession = Depends(get_session),
+    _current_user: User = Depends(require_roles(*READ_ROLES)),
+) -> list[CourseOut]:
     result = await session.execute(select(Course).order_by(Course.id))
     return list(result.scalars().all())
 
@@ -105,6 +148,7 @@ async def list_courses(session: AsyncSession = Depends(get_session)) -> list[Cou
 async def create_course(
     payload: CourseCreate,
     session: AsyncSession = Depends(get_session),
+    _current_user: User = Depends(require_roles(*WRITE_COURSE_ROLES)),
 ) -> CourseOut:
     async with session.begin():
         course = Course(name=payload.name, price=payload.price, max_seats=payload.max_seats)
@@ -115,7 +159,11 @@ async def create_course(
 
 
 @router.get("/courses/{course_id}", response_model=CourseOut)
-async def get_course(course_id: int, session: AsyncSession = Depends(get_session)) -> CourseOut:
+async def get_course(
+    course_id: int,
+    session: AsyncSession = Depends(get_session),
+    _current_user: User = Depends(require_roles(*READ_ROLES)),
+) -> CourseOut:
     course = await session.get(Course, course_id)
     if course is None:
         raise HTTPException(status_code=404, detail="Course not found")
@@ -127,6 +175,7 @@ async def update_course(
     course_id: int,
     payload: CourseUpdate,
     session: AsyncSession = Depends(get_session),
+    _current_user: User = Depends(require_roles(*WRITE_COURSE_ROLES)),
 ) -> CourseOut:
     if payload.name is None and payload.price is None and payload.max_seats is None:
         raise HTTPException(status_code=400, detail="No fields to update")
@@ -159,7 +208,11 @@ async def update_course(
 
 
 @router.delete("/courses/{course_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_course(course_id: int, session: AsyncSession = Depends(get_session)) -> Response:
+async def delete_course(
+    course_id: int,
+    session: AsyncSession = Depends(get_session),
+    _current_user: User = Depends(require_roles(*WRITE_COURSE_ROLES)),
+) -> Response:
     try:
         async with session.begin():
             course = await session.get(Course, course_id)
@@ -179,6 +232,7 @@ async def list_enrollments(
     student_id: int | None = Query(default=None, gt=0),
     course_id: int | None = Query(default=None, gt=0),
     session: AsyncSession = Depends(get_session),
+    _current_user: User = Depends(require_roles(*READ_ROLES)),
 ) -> list[EnrollmentOut]:
     stmt = select(Enrollment)
     if student_id is not None:
@@ -194,6 +248,7 @@ async def list_enrollments(
 async def get_enrollment(
     enrollment_id: int,
     session: AsyncSession = Depends(get_session),
+    _current_user: User = Depends(require_roles(*READ_ROLES)),
 ) -> EnrollmentOut:
     enrollment = await session.get(Enrollment, enrollment_id)
     if enrollment is None:
@@ -209,6 +264,7 @@ async def get_enrollment(
 async def create_enrollment(
     payload: EnrollmentCreate,
     session: AsyncSession = Depends(get_session),
+    _current_user: User = Depends(require_roles(*WRITE_STUDENT_ENROLLMENT_ROLES)),
 ) -> EnrollmentOut:
     async with session.begin():
         student = await session.get(Student, payload.student_id)
@@ -245,7 +301,11 @@ async def create_enrollment(
 
 
 @router.delete("/enrollments/{enrollment_id}", status_code=status.HTTP_204_NO_CONTENT)
-async def delete_enrollment(enrollment_id: int, session: AsyncSession = Depends(get_session)) -> Response:
+async def delete_enrollment(
+    enrollment_id: int,
+    session: AsyncSession = Depends(get_session),
+    _current_user: User = Depends(require_roles(*WRITE_STUDENT_ENROLLMENT_ROLES)),
+) -> Response:
     async with session.begin():
         enrollment = await session.get(Enrollment, enrollment_id)
         if enrollment is None:
@@ -258,7 +318,10 @@ async def delete_enrollment(enrollment_id: int, session: AsyncSession = Depends(
 
 
 @router.get("/dashboard-stats", response_model=DashboardStatsOut)
-async def get_dashboard_stats(session: AsyncSession = Depends(get_session)) -> DashboardStatsOut:
+async def get_dashboard_stats(
+    session: AsyncSession = Depends(get_session),
+    _current_user: User = Depends(require_roles(*READ_ROLES)),
+) -> DashboardStatsOut:
     """
     Get dashboard statistics: total counts and course-level analytics.
     """

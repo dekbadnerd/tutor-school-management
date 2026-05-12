@@ -1,5 +1,7 @@
 import { NavLink, Outlet } from 'react-router-dom'
 
+import { useAuth } from './useAuth'
+
 const navItems = [
   { to: '/dashboard', label: 'Dashboard' },
   { to: '/students', label: 'Students' },
@@ -8,6 +10,8 @@ const navItems = [
 ]
 
 export default function ShellLayout() {
+  const { role, username, logout } = useAuth()
+
   return (
     <div className="min-h-screen bg-stone-100 text-stone-800">
       <div className="mx-auto flex w-full max-w-7xl flex-col p-4 md:flex-row md:gap-5 md:p-6">
@@ -33,6 +37,19 @@ export default function ShellLayout() {
                 </NavLink>
               ))}
             </nav>
+
+            <div className="mt-6 border-t border-stone-200 pt-4">
+              <p className="text-xs uppercase tracking-wide text-stone-500">Signed in</p>
+              <p className="mt-1 text-sm font-medium text-stone-800">{username}</p>
+              <p className="text-xs text-stone-500">Role: {role}</p>
+              <button
+                type="button"
+                onClick={logout}
+                className="mt-3 w-full rounded-lg border border-stone-300 px-3 py-2 text-sm text-stone-700 transition hover:bg-stone-100"
+              >
+                Logout
+              </button>
+            </div>
           </div>
         </aside>
 
