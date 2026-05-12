@@ -8,9 +8,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from .db import get_session
 from .models import Course, Enrollment, Student
 from .schemas import (
+    CourseAnalytics,
     CourseCreate,
     CourseOut,
     CourseUpdate,
+    DashboardStatsOut,
     EnrollmentCreate,
     EnrollmentOut,
     StudentCreate,
@@ -253,3 +255,60 @@ async def delete_enrollment(enrollment_id: int, session: AsyncSession = Depends(
         await session.flush()
 
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get("/dashboard-stats", response_model=DashboardStatsOut)
+async def get_dashboard_stats(session: AsyncSession = Depends(get_session)) -> DashboardStatsOut:
+    """
+    Get dashboard statistics: total counts and course-level analytics.
+    """
+    # Query total students count
+    total_students = await session.scalar(
+        select(func.count()).select_from(Student)
+    )
+
+    # Query total courses count
+    total_courses = await session.scalar(
+        select(func.count()).select_from(Course)
+    )
+
+    # Query total enrollments count
+    total_enrollments = await session.scalar(
+        select(func.count()).select_from(Enrollment)
+    )
+
+    # Get course-level analytics
+    courses_data = await session.execute(
+        select(Course.id, Course.name, Course.max_seats)
+    )
+    
+    courses_analytics = []
+    for course in courses_data.all():
+        course_id, course_name, max_seats = course
+        
+        # Count enrollments for this course
+        enrolled_count = await session.scalar(
+            select(func.count()).select_from(Enrollment)
+            .where(Enrollment.course_id == course_id)
+        )
+        enrolled_count = int(enrolled_count or 0)
+        
+        # Calculate utilization percentage
+        utilization_percentage = (enrolled_count / max_seats * 100) if max_seats > 0 else 0
+        
+        courses_analytics.append(
+            CourseAnalytics(
+                course_id=course_id,
+                course_name=course_name,
+                total_enrolled=enrolled_count,
+                max_seats=max_seats,
+                utilization_percentage=round(utilization_percentage, 1),
+            )
+        )
+
+    return DashboardStatsOut(
+        total_students=total_students or 0,
+        total_courses=total_courses or 0,
+        total_enrollments=total_enrollments or 0,
+        courses_analytics=courses_analytics,
+    )

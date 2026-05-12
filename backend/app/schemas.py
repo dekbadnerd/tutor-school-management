@@ -111,3 +111,22 @@ class EnrollmentOut(BaseModel):
     student_id: int
     course_id: int
     enrollment_date: datetime
+
+
+class CourseAnalytics(BaseModel):
+    """Course-level analytics for dashboard"""
+    course_id: int
+    course_name: str
+    total_enrolled: int
+    max_seats: int
+    utilization_percentage: float
+
+
+class DashboardStatsOut(BaseModel):
+    """Response schema for dashboard statistics"""
+    model_config = ConfigDict(from_attributes=True)
+
+    total_students: int
+    total_courses: int
+    total_enrollments: int
+    courses_analytics: list[CourseAnalytics]
