@@ -57,3 +57,26 @@ class Enrollment(Base):
         nullable=False,
         server_default=func.now(),
     )
+
+
+class InvoiceStatus(str, Enum):
+    pending = "pending"
+    paid = "paid"
+
+
+class Invoice(Base):
+    __tablename__ = "invoices"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    enrollment_id: Mapped[int] = mapped_column(ForeignKey("enrollments.id"), nullable=False)
+    amount: Mapped[int] = mapped_column(Integer, nullable=False)
+    status: Mapped[InvoiceStatus] = mapped_column(
+        SAEnum(InvoiceStatus, name="invoice_status", native_enum=False),
+        nullable=False,
+        default=InvoiceStatus.pending,
+        server_default=InvoiceStatus.pending.value,
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        nullable=False,
+        server_default=func.now(),
+    )

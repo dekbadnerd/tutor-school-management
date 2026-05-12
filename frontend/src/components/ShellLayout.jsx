@@ -2,15 +2,16 @@ import { NavLink, Outlet } from 'react-router-dom'
 
 import { useAuth } from './useAuth'
 
-const navItems = [
-  { to: '/dashboard', label: 'Dashboard' },
-  { to: '/students', label: 'Students' },
-  { to: '/courses', label: 'Courses' },
-  { to: '/enrollments', label: 'Enrollments' },
-]
-
 export default function ShellLayout() {
   const { role, username, logout } = useAuth()
+
+  const navItems = [
+    { to: '/dashboard', label: 'Dashboard' },
+    { to: '/students', label: 'Students' },
+    { to: '/courses', label: 'Courses' },
+    { to: '/enrollments', label: 'Enrollments' },
+    ...(['admin', 'receptionist'].includes(role) ? [{ to: '/invoices', label: 'Invoices' }] : []),
+  ]
 
   return (
     <div className="min-h-screen bg-stone-100 text-stone-800">

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import asyncio
+
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
@@ -8,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from .auth import create_access_token, verify_password
 from .dependencies import get_current_user, require_roles
 from .db import get_session
-from .models import Course, Enrollment, Student, User, UserRole
+from .models import Course, Enrollment, Invoice, InvoiceStatus, Student, User, UserRole
 from .schemas import (
     CourseAnalytics,
     CourseCreate,
@@ -30,6 +32,7 @@ router = APIRouter()
 READ_ROLES = (UserRole.admin, UserRole.receptionist, UserRole.teacher)
 WRITE_STUDENT_ENROLLMENT_ROLES = (UserRole.admin, UserRole.receptionist)
 WRITE_COURSE_ROLES = (UserRole.admin,)
+INVOICE_ROLES = (UserRole.admin, UserRole.receptionist)
 
 
 @router.get("/health")
@@ -290,9 +293,80 @@ async def create_enrollment(
 
     enrollment = Enrollment(student_id=payload.student_id, course_id=payload.course_id)
     session.add(enrollment)
-    await session.commit()
+    await session.flush()
+
+    invoice = Invoice(enrollment_id=enrollment.id, amount=course.price)
+    session.add(invoice)
+
+    try:
+        await session.commit()
+    except IntegrityError as exc:
+        await session.rollback()
+        raise HTTPException(status_code=409, detail="Failed to create enrollment") from exc
+
     await session.refresh(enrollment)
     return enrollment
+
+
+@router.get("/invoices")
+async def list_invoices(
+    session: AsyncSession = Depends(get_session),
+    _current_user: User = Depends(require_roles(*INVOICE_ROLES)),
+) -> list[dict]:
+    stmt = (
+        select(
+            Invoice.id,
+            Invoice.enrollment_id,
+            Invoice.amount,
+            Invoice.status,
+            Invoice.created_at,
+            Student.name.label("student_name"),
+            Course.name.label("course_name"),
+        )
+        .join(Enrollment, Invoice.enrollment_id == Enrollment.id)
+        .join(Student, Enrollment.student_id == Student.id)
+        .join(Course, Enrollment.course_id == Course.id)
+        .order_by(Invoice.id.desc())
+    )
+
+    rows = (await session.execute(stmt)).all()
+    return [
+        {
+            "id": row.id,
+            "enrollment_id": row.enrollment_id,
+            "amount": row.amount,
+            "status": row.status.value if hasattr(row.status, "value") else str(row.status),
+            "created_at": row.created_at,
+            "student_name": row.student_name,
+            "course_name": row.course_name,
+        }
+        for row in rows
+    ]
+
+
+@router.post("/invoices/{invoice_id}/pay")
+async def pay_invoice(
+    invoice_id: int,
+    session: AsyncSession = Depends(get_session),
+    _current_user: User = Depends(require_roles(*INVOICE_ROLES)),
+) -> dict:
+    invoice = await session.get(Invoice, invoice_id)
+    if invoice is None:
+        raise HTTPException(status_code=404, detail="Invoice not found")
+
+    await asyncio.sleep(1)
+    invoice.status = InvoiceStatus.paid
+
+    await session.commit()
+    await session.refresh(invoice)
+
+    return {
+        "id": invoice.id,
+        "enrollment_id": invoice.enrollment_id,
+        "amount": invoice.amount,
+        "status": invoice.status.value,
+        "created_at": invoice.created_at,
+    }
 
 
 @router.delete("/enrollments/{enrollment_id}", status_code=status.HTTP_204_NO_CONTENT)

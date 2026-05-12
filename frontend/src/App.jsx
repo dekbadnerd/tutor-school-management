@@ -7,6 +7,7 @@ import { ToastProvider } from './components/ToastProvider'
 import CoursesPage from './pages/CoursesPage'
 import DashboardPage from './pages/DashboardPage'
 import EnrollmentsPage from './pages/EnrollmentsPage'
+import InvoicesPage from './pages/InvoicesPage'
 import LoginPage from './pages/Login'
 import StudentsPage from './pages/StudentsPage'
 
@@ -28,6 +29,7 @@ function App() {
             <Route path="/students" element={<StudentsPage />} />
             <Route path="/courses" element={<CoursesPage />} />
             <Route path="/enrollments" element={<EnrollmentsPage />} />
+            <Route path="/invoices" element={<InvoicesPage />} />
             <Route path="*" element={<Navigate to="/dashboard" replace />} />
           </Route>
         </Routes>

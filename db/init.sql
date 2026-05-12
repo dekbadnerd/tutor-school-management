@@ -25,11 +25,19 @@ CREATE TABLE IF NOT EXISTS users (
     role TEXT NOT NULL CHECK (role IN ('receptionist', 'teacher', 'admin'))
 );
 
+CREATE TABLE IF NOT EXISTS invoices (
+    id SERIAL PRIMARY KEY,
+    enrollment_id INTEGER NOT NULL UNIQUE REFERENCES enrollments(id) ON DELETE RESTRICT,
+    amount INTEGER NOT NULL,
+    status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'paid')),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 -- Minimal seed data (safe to delete; no schema impact)
 INSERT INTO students (name, phone)
 SELECT * FROM (VALUES
-    ('Alice Tanaka', '090-0000-0001'),
-    ('Bob Smith', '090-0000-0002')
+    ('Alice Tanaka', '0900000001'),
+    ('Bob Smith', '0900000002')
 ) AS v(name, phone)
 WHERE NOT EXISTS (SELECT 1 FROM students);
 
@@ -39,3 +47,39 @@ SELECT * FROM (VALUES
     ('Japanese Beginner', 20000, 2)
 ) AS v(name, price, max_seats)
 WHERE NOT EXISTS (SELECT 1 FROM courses);
+
+-- Seed a couple of enrollments so invoices have valid foreign keys
+WITH seed_enrollments AS (
+    SELECT s.id AS student_id, c.id AS course_id
+    FROM students s
+    JOIN courses c ON c.name = 'English Beginner'
+    WHERE s.name = 'Alice Tanaka'
+
+    UNION ALL
+
+    SELECT s.id AS student_id, c.id AS course_id
+    FROM students s
+    JOIN courses c ON c.name = 'Japanese Beginner'
+    WHERE s.name = 'Bob Smith'
+)
+INSERT INTO enrollments (student_id, course_id)
+SELECT student_id, course_id
+FROM seed_enrollments
+WHERE NOT EXISTS (SELECT 1 FROM enrollments);
+
+-- Seed invoices for the seeded enrollments (amount matches the course price)
+INSERT INTO invoices (enrollment_id, amount, status)
+SELECT e.id,
+             c.price,
+             CASE
+                 WHEN s.name = 'Bob Smith' AND c.name = 'Japanese Beginner' THEN 'paid'
+                 ELSE 'pending'
+             END
+FROM enrollments e
+JOIN students s ON s.id = e.student_id
+JOIN courses c ON c.id = e.course_id
+WHERE NOT EXISTS (SELECT 1 FROM invoices)
+    AND (
+        (s.name = 'Alice Tanaka' AND c.name = 'English Beginner')
+        OR (s.name = 'Bob Smith' AND c.name = 'Japanese Beginner')
+    );
