@@ -7,7 +7,7 @@ from .db import SessionLocal
 from .models import Course, Enrollment, Student, User, UserRole
 from .routes import router
 
-app = FastAPI(title="Tutor School Management MVP")
+app = FastAPI(title="Tutor School Management")
 
 app.add_middleware(
 	CORSMiddleware,
@@ -25,9 +25,9 @@ async def seed_demo_data() -> None:
 	async with SessionLocal() as session:
 		async with session.begin():
 			for username, role, password in [
-				("admin", UserRole.ADMIN, "admin123"),
-				("reception", UserRole.RECEPTIONIST, "reception123"),
-				("teacher", UserRole.TEACHER, "teacher123"),
+				("admin", UserRole.admin, "admin123"),
+				("reception", UserRole.receptionist, "reception123"),
+				("teacher", UserRole.teacher, "teacher123"),
 			]:
 				existing_user = await session.scalar(select(User).where(User.username == username))
 				if existing_user is None:
@@ -37,8 +37,8 @@ async def seed_demo_data() -> None:
 			if not student_count:
 				session.add_all(
 					[
-						Student(name="Alice Tanaka", phone="090-0000-0001"),
-						Student(name="Bob Smith", phone="090-0000-0002"),
+						Student(name="Alice Tanaka", phone="0900000001"),
+						Student(name="Bob Smith", phone="0900000002"),
 					]
 				)
 				await session.flush()

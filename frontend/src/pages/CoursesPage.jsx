@@ -24,7 +24,7 @@ export default function CoursesPage() {
     {
       key: 'price',
       label: 'Price',
-      render: (course) => `JPY ${course.price.toLocaleString()}`,
+      render: (course) => `${course.price.toLocaleString()} Baht`,
     },
     { key: 'max_seats', label: 'Max Seats' },
   ]

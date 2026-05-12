@@ -13,9 +13,9 @@ class Base(DeclarativeBase):
 
 
 class UserRole(str, Enum):
-    RECEPTIONIST = "receptionist"
-    TEACHER = "teacher"
-    ADMIN = "admin"
+    receptionist = "receptionist"
+    teacher = "teacher"
+    admin = "admin"
 
 
 class User(Base):

@@ -27,9 +27,9 @@ from .schemas import (
 
 router = APIRouter()
 
-READ_ROLES = (UserRole.ADMIN, UserRole.RECEPTIONIST, UserRole.TEACHER)
-WRITE_STUDENT_ENROLLMENT_ROLES = (UserRole.ADMIN, UserRole.RECEPTIONIST)
-WRITE_COURSE_ROLES = (UserRole.ADMIN,)
+READ_ROLES = (UserRole.admin, UserRole.receptionist, UserRole.teacher)
+WRITE_STUDENT_ENROLLMENT_ROLES = (UserRole.admin, UserRole.receptionist)
+WRITE_COURSE_ROLES = (UserRole.admin,)
 
 
 @router.get("/health")
@@ -70,12 +70,11 @@ async def create_student(
     session: AsyncSession = Depends(get_session),
     _current_user: User = Depends(require_roles(*WRITE_STUDENT_ENROLLMENT_ROLES)),
 ) -> StudentOut:
-    async with session.begin():
-        student = Student(name=payload.name, phone=payload.phone)
-        session.add(student)
-        await session.flush()
-        await session.refresh(student)
-        return student
+    student = Student(name=payload.name, phone=payload.phone)
+    session.add(student)
+    await session.commit()
+    await session.refresh(student)
+    return student
 
 
 @router.get("/students/{student_id}", response_model=StudentOut)
@@ -100,19 +99,18 @@ async def update_student(
     if payload.name is None and payload.phone is None:
         raise HTTPException(status_code=400, detail="No fields to update")
 
-    async with session.begin():
-        student = await session.get(Student, student_id)
-        if student is None:
-            raise HTTPException(status_code=404, detail="Student not found")
+    student = await session.get(Student, student_id)
+    if student is None:
+        raise HTTPException(status_code=404, detail="Student not found")
 
-        if payload.name is not None:
-            student.name = payload.name
-        if payload.phone is not None:
-            student.phone = payload.phone
+    if payload.name is not None:
+        student.name = payload.name
+    if payload.phone is not None:
+        student.phone = payload.phone
 
-        await session.flush()
-        await session.refresh(student)
-        return student
+    await session.commit()
+    await session.refresh(student)
+    return student
 
 
 @router.delete("/students/{student_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -122,14 +120,14 @@ async def delete_student(
     _current_user: User = Depends(require_roles(*WRITE_STUDENT_ENROLLMENT_ROLES)),
 ) -> Response:
     try:
-        async with session.begin():
-            student = await session.get(Student, student_id)
-            if student is None:
-                raise HTTPException(status_code=404, detail="Student not found")
+        student = await session.get(Student, student_id)
+        if student is None:
+            raise HTTPException(status_code=404, detail="Student not found")
 
-            await session.delete(student)
-            await session.flush()
+        await session.delete(student)
+        await session.commit()
     except IntegrityError:
+        await session.rollback()
         raise HTTPException(status_code=409, detail="Cannot delete student with enrollments")
 
     return Response(status_code=status.HTTP_204_NO_CONTENT)
@@ -150,12 +148,11 @@ async def create_course(
     session: AsyncSession = Depends(get_session),
     _current_user: User = Depends(require_roles(*WRITE_COURSE_ROLES)),
 ) -> CourseOut:
-    async with session.begin():
-        course = Course(name=payload.name, price=payload.price, max_seats=payload.max_seats)
-        session.add(course)
-        await session.flush()
-        await session.refresh(course)
-        return course
+    course = Course(name=payload.name, price=payload.price, max_seats=payload.max_seats)
+    session.add(course)
+    await session.commit()
+    await session.refresh(course)
+    return course
 
 
 @router.get("/courses/{course_id}", response_model=CourseOut)
@@ -180,31 +177,30 @@ async def update_course(
     if payload.name is None and payload.price is None and payload.max_seats is None:
         raise HTTPException(status_code=400, detail="No fields to update")
 
-    async with session.begin():
-        course = await session.get(Course, course_id)
-        if course is None:
-            raise HTTPException(status_code=404, detail="Course not found")
+    course = await session.get(Course, course_id)
+    if course is None:
+        raise HTTPException(status_code=404, detail="Course not found")
 
-        if payload.max_seats is not None:
-            enrolled_count = await session.scalar(
-                select(func.count()).select_from(Enrollment).where(Enrollment.course_id == course_id)
+    if payload.max_seats is not None:
+        enrolled_count = await session.scalar(
+            select(func.count()).select_from(Enrollment).where(Enrollment.course_id == course_id)
+        )
+        enrolled_count = int(enrolled_count or 0)
+        if payload.max_seats < enrolled_count:
+            raise HTTPException(
+                status_code=409,
+                detail="max_seats cannot be less than current enrollment count",
             )
-            enrolled_count = int(enrolled_count or 0)
-            if payload.max_seats < enrolled_count:
-                raise HTTPException(
-                    status_code=409,
-                    detail="max_seats cannot be less than current enrollment count",
-                )
-            course.max_seats = payload.max_seats
+        course.max_seats = payload.max_seats
 
-        if payload.name is not None:
-            course.name = payload.name
-        if payload.price is not None:
-            course.price = payload.price
+    if payload.name is not None:
+        course.name = payload.name
+    if payload.price is not None:
+        course.price = payload.price
 
-        await session.flush()
-        await session.refresh(course)
-        return course
+    await session.commit()
+    await session.refresh(course)
+    return course
 
 
 @router.delete("/courses/{course_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -214,14 +210,14 @@ async def delete_course(
     _current_user: User = Depends(require_roles(*WRITE_COURSE_ROLES)),
 ) -> Response:
     try:
-        async with session.begin():
-            course = await session.get(Course, course_id)
-            if course is None:
-                raise HTTPException(status_code=404, detail="Course not found")
+        course = await session.get(Course, course_id)
+        if course is None:
+            raise HTTPException(status_code=404, detail="Course not found")
 
-            await session.delete(course)
-            await session.flush()
+        await session.delete(course)
+        await session.commit()
     except IntegrityError:
+        await session.rollback()
         raise HTTPException(status_code=409, detail="Cannot delete course with enrollments")
 
     return Response(status_code=status.HTTP_204_NO_CONTENT)
@@ -266,38 +262,37 @@ async def create_enrollment(
     session: AsyncSession = Depends(get_session),
     _current_user: User = Depends(require_roles(*WRITE_STUDENT_ENROLLMENT_ROLES)),
 ) -> EnrollmentOut:
-    async with session.begin():
-        student = await session.get(Student, payload.student_id)
-        if student is None:
-            raise HTTPException(status_code=404, detail="Student not found")
+    student = await session.get(Student, payload.student_id)
+    if student is None:
+        raise HTTPException(status_code=404, detail="Student not found")
 
-        # Lock course row so seat checks + duplicate checks are race-safe.
-        course = await session.scalar(select(Course).where(Course.id == payload.course_id).with_for_update())
-        if course is None:
-            raise HTTPException(status_code=404, detail="Course not found")
+    # Lock course row so seat checks + duplicate checks are race-safe.
+    course = await session.scalar(select(Course).where(Course.id == payload.course_id).with_for_update())
+    if course is None:
+        raise HTTPException(status_code=404, detail="Course not found")
 
-        existing = await session.scalar(
-            select(Enrollment.id).where(
-                Enrollment.student_id == payload.student_id,
-                Enrollment.course_id == payload.course_id,
-            )
+    existing = await session.scalar(
+        select(Enrollment.id).where(
+            Enrollment.student_id == payload.student_id,
+            Enrollment.course_id == payload.course_id,
         )
-        if existing is not None:
-            raise HTTPException(status_code=409, detail="Student already enrolled in course")
+    )
+    if existing is not None:
+        raise HTTPException(status_code=409, detail="Student already enrolled in course")
 
-        enrolled_count = await session.scalar(
-            select(func.count()).select_from(Enrollment).where(Enrollment.course_id == payload.course_id)
-        )
-        enrolled_count = int(enrolled_count or 0)
+    enrolled_count = await session.scalar(
+        select(func.count()).select_from(Enrollment).where(Enrollment.course_id == payload.course_id)
+    )
+    enrolled_count = int(enrolled_count or 0)
 
-        if enrolled_count >= course.max_seats:
-            raise HTTPException(status_code=409, detail="Course is full")
+    if enrolled_count >= course.max_seats:
+        raise HTTPException(status_code=409, detail="Course is full")
 
-        enrollment = Enrollment(student_id=payload.student_id, course_id=payload.course_id)
-        session.add(enrollment)
-        await session.flush()
-        await session.refresh(enrollment)
-        return enrollment
+    enrollment = Enrollment(student_id=payload.student_id, course_id=payload.course_id)
+    session.add(enrollment)
+    await session.commit()
+    await session.refresh(enrollment)
+    return enrollment
 
 
 @router.delete("/enrollments/{enrollment_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -306,13 +301,12 @@ async def delete_enrollment(
     session: AsyncSession = Depends(get_session),
     _current_user: User = Depends(require_roles(*WRITE_STUDENT_ENROLLMENT_ROLES)),
 ) -> Response:
-    async with session.begin():
-        enrollment = await session.get(Enrollment, enrollment_id)
-        if enrollment is None:
-            raise HTTPException(status_code=404, detail="Enrollment not found")
+    enrollment = await session.get(Enrollment, enrollment_id)
+    if enrollment is None:
+        raise HTTPException(status_code=404, detail="Enrollment not found")
 
-        await session.delete(enrollment)
-        await session.flush()
+    await session.delete(enrollment)
+    await session.commit()
 
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
