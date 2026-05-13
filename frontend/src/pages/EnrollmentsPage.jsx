@@ -21,6 +21,8 @@ export default function EnrollmentsPage() {
   const [courses, setCourses] = useState([])
   const [filters, setFilters] = useState({ student_id: '', course_id: '' })
   const [selectedEnrollment, setSelectedEnrollment] = useState(null)
+  const [isDetailOpen, setIsDetailOpen] = useState(false)
+  const [detailLoading, setDetailLoading] = useState(false)
   const [loading, setLoading] = useState(false)
   const [saving, setSaving] = useState(false)
   const [isModalOpen, setIsModalOpen] = useState(false)
@@ -92,11 +94,16 @@ export default function EnrollmentsPage() {
   }, [fetchEnrollments, loadReferenceData])
 
   async function openDetail(enrollmentId) {
+    setIsDetailOpen(true)
+    setDetailLoading(true)
+    setSelectedEnrollment(null)
     try {
       const data = await getEnrollment(enrollmentId)
       setSelectedEnrollment(data)
     } catch (error) {
       pushToast(error.message, 'error')
+    } finally {
+      setDetailLoading(false)
     }
   }
 
@@ -136,6 +143,7 @@ export default function EnrollmentsPage() {
       pushToast('Enrollment deleted', 'success')
       if (selectedEnrollment?.id === enrollmentId) {
         setSelectedEnrollment(null)
+        setIsDetailOpen(false)
       }
       await fetchEnrollments(undefined, true)
     } catch (error) {
@@ -217,8 +225,23 @@ export default function EnrollmentsPage() {
         )}
       </PageCard>
 
-      <PageCard title="Enrollment Detail" subtitle="Loaded with GET /enrollments/{enrollment_id}">
-        {selectedEnrollment ? (
+      <Modal
+        open={isDetailOpen}
+        onClose={() => setIsDetailOpen(false)}
+        title="Enrollment Detail"
+        footer={
+          <button
+            type="button"
+            onClick={() => setIsDetailOpen(false)}
+            className="rounded-lg border border-stone-300 px-3 py-2 text-sm text-stone-700 hover:bg-stone-50"
+          >
+            Close
+          </button>
+        }
+      >
+        {detailLoading ? (
+          <p className="text-sm text-stone-500">Loading enrollment...</p>
+        ) : selectedEnrollment ? (
           <dl className="grid gap-3 text-sm text-stone-700 md:grid-cols-4">
             <div>
               <dt className="text-xs uppercase tracking-wide text-stone-500">ID</dt>
@@ -246,7 +269,7 @@ export default function EnrollmentsPage() {
         ) : (
           <p className="text-sm text-stone-500">Select Detail on a row to load one enrollment.</p>
         )}
-      </PageCard>
+      </Modal>
 
       <Modal
         open={isModalOpen}

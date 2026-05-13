@@ -11,6 +11,8 @@ const initialForm = { name: '', price: 0, max_seats: 0 }
 export default function CoursesPage() {
   const [courses, setCourses] = useState([])
   const [selectedCourse, setSelectedCourse] = useState(null)
+  const [isDetailOpen, setIsDetailOpen] = useState(false)
+  const [detailLoading, setDetailLoading] = useState(false)
   const [loading, setLoading] = useState(false)
   const [saving, setSaving] = useState(false)
   const [isModalOpen, setIsModalOpen] = useState(false)
@@ -68,11 +70,16 @@ export default function CoursesPage() {
   }
 
   async function openDetail(courseId) {
+    setIsDetailOpen(true)
+    setDetailLoading(true)
+    setSelectedCourse(null)
     try {
       const data = await getCourse(courseId)
       setSelectedCourse(data)
     } catch (error) {
       pushToast(error.message, 'error')
+    } finally {
+      setDetailLoading(false)
     }
   }
 
@@ -125,6 +132,7 @@ export default function CoursesPage() {
       pushToast('Course deleted', 'success')
       if (selectedCourse?.id === courseId) {
         setSelectedCourse(null)
+        setIsDetailOpen(false)
       }
       await fetchCourses(true)
     } catch (error) {
@@ -183,8 +191,23 @@ export default function CoursesPage() {
         )}
       </PageCard>
 
-      <PageCard title="Course Detail" subtitle="Loaded with GET /courses/{course_id}">
-        {selectedCourse ? (
+      <Modal
+        open={isDetailOpen}
+        onClose={() => setIsDetailOpen(false)}
+        title="Course Detail"
+        footer={
+          <button
+            type="button"
+            onClick={() => setIsDetailOpen(false)}
+            className="rounded-lg border border-stone-300 px-3 py-2 text-sm text-stone-700 hover:bg-stone-50"
+          >
+            Close
+          </button>
+        }
+      >
+        {detailLoading ? (
+          <p className="text-sm text-stone-500">Loading course...</p>
+        ) : selectedCourse ? (
           <dl className="grid gap-3 text-sm text-stone-700 md:grid-cols-4">
             <div>
               <dt className="text-xs uppercase tracking-wide text-stone-500">ID</dt>
@@ -197,7 +220,7 @@ export default function CoursesPage() {
             <div>
               <dt className="text-xs uppercase tracking-wide text-stone-500">Price</dt>
               <dd className="mt-1 font-medium text-stone-900">
-                JPY {selectedCourse.price.toLocaleString()}
+                {Number(selectedCourse.price || 0).toLocaleString()} Baht
               </dd>
             </div>
             <div>
@@ -208,7 +231,7 @@ export default function CoursesPage() {
         ) : (
           <p className="text-sm text-stone-500">Select Detail on a row to load one course.</p>
         )}
-      </PageCard>
+      </Modal>
 
       <Modal
         open={isModalOpen}

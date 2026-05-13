@@ -17,6 +17,8 @@ const initialForm = { name: '', phone: '' }
 export default function StudentsPage() {
   const [students, setStudents] = useState([])
   const [selectedStudent, setSelectedStudent] = useState(null)
+  const [isDetailOpen, setIsDetailOpen] = useState(false)
+  const [detailLoading, setDetailLoading] = useState(false)
   const [loading, setLoading] = useState(false)
   const [saving, setSaving] = useState(false)
   const [isModalOpen, setIsModalOpen] = useState(false)
@@ -65,11 +67,16 @@ export default function StudentsPage() {
   }
 
   async function openDetail(studentId) {
+    setIsDetailOpen(true)
+    setDetailLoading(true)
+    setSelectedStudent(null)
     try {
       const data = await getStudent(studentId)
       setSelectedStudent(data)
     } catch (error) {
       pushToast(error.message, 'error')
+    } finally {
+      setDetailLoading(false)
     }
   }
 
@@ -114,6 +121,7 @@ export default function StudentsPage() {
       pushToast('Student deleted', 'success')
       if (selectedStudent?.id === studentId) {
         setSelectedStudent(null)
+        setIsDetailOpen(false)
       }
       await fetchStudents(true)
     } catch (error) {
@@ -172,8 +180,23 @@ export default function StudentsPage() {
         )}
       </PageCard>
 
-      <PageCard title="Student Detail" subtitle="Loaded with GET /students/{student_id}">
-        {selectedStudent ? (
+      <Modal
+        open={isDetailOpen}
+        onClose={() => setIsDetailOpen(false)}
+        title="Student Detail"
+        footer={
+          <button
+            type="button"
+            onClick={() => setIsDetailOpen(false)}
+            className="rounded-lg border border-stone-300 px-3 py-2 text-sm text-stone-700 hover:bg-stone-50"
+          >
+            Close
+          </button>
+        }
+      >
+        {detailLoading ? (
+          <p className="text-sm text-stone-500">Loading student...</p>
+        ) : selectedStudent ? (
           <dl className="grid gap-3 text-sm text-stone-700 md:grid-cols-3">
             <div>
               <dt className="text-xs uppercase tracking-wide text-stone-500">ID</dt>
@@ -191,7 +214,7 @@ export default function StudentsPage() {
         ) : (
           <p className="text-sm text-stone-500">Select Detail on a row to load one student.</p>
         )}
-      </PageCard>
+      </Modal>
 
       <Modal
         open={isModalOpen}
