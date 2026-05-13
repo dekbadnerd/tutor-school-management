@@ -23,7 +23,7 @@ app.include_router(router)
 @app.on_event("startup")
 async def seed_demo_data() -> None:
 	async with SessionLocal() as session:
-		async with session.begin():
+		try:
 			for username, role, password in [
 				("admin", UserRole.admin, "admin123"),
 				("reception", UserRole.receptionist, "reception123"),
@@ -63,3 +63,8 @@ async def seed_demo_data() -> None:
 						enrollments_to_add.append(Enrollment(student_id=student.id, course_id=course.id))
 					if enrollments_to_add:
 						session.add_all(enrollments_to_add)
+
+			await session.commit()
+		except Exception:
+			await session.rollback()
+			raise

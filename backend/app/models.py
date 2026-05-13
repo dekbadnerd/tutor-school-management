@@ -61,6 +61,7 @@ class Enrollment(Base):
 
 class InvoiceStatus(str, Enum):
     pending = "pending"
+    awaiting_confirmation = "awaiting_confirmation"
     paid = "paid"
 
 

@@ -29,7 +29,7 @@ CREATE TABLE IF NOT EXISTS invoices (
     id SERIAL PRIMARY KEY,
     enrollment_id INTEGER NOT NULL UNIQUE REFERENCES enrollments(id) ON DELETE RESTRICT,
     amount INTEGER NOT NULL,
-    status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'paid')),
+    status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'awaiting_confirmation', 'paid')),
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
@@ -72,7 +72,7 @@ INSERT INTO invoices (enrollment_id, amount, status)
 SELECT e.id,
              c.price,
              CASE
-                 WHEN s.name = 'Bob Smith' AND c.name = 'Japanese Beginner' THEN 'paid'
+                 WHEN s.name = 'Bob Smith' AND c.name = 'Japanese Beginner' THEN 'awaiting_confirmation'
                  ELSE 'pending'
              END
 FROM enrollments e

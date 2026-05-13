@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import asyncio
+from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
+from fpdf import FPDF
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -354,8 +356,11 @@ async def pay_invoice(
     if invoice is None:
         raise HTTPException(status_code=404, detail="Invoice not found")
 
+    if invoice.status != InvoiceStatus.pending:
+        raise HTTPException(status_code=409, detail="Invoice is not pending")
+
     await asyncio.sleep(1)
-    invoice.status = InvoiceStatus.paid
+    invoice.status = InvoiceStatus.awaiting_confirmation
 
     await session.commit()
     await session.refresh(invoice)
@@ -367,6 +372,116 @@ async def pay_invoice(
         "status": invoice.status.value,
         "created_at": invoice.created_at,
     }
+
+
+@router.patch("/invoices/{invoice_id}/confirm")
+async def confirm_invoice(
+    invoice_id: int,
+    session: AsyncSession = Depends(get_session),
+    _current_user: User = Depends(require_roles(*INVOICE_ROLES)),
+) -> dict:
+    invoice = await session.get(Invoice, invoice_id)
+    if invoice is None:
+        raise HTTPException(status_code=404, detail="Invoice not found")
+
+    if invoice.status != InvoiceStatus.awaiting_confirmation:
+        raise HTTPException(status_code=409, detail="Invoice is not awaiting confirmation")
+
+    invoice.status = InvoiceStatus.paid
+    await session.commit()
+    await session.refresh(invoice)
+
+    return {
+        "id": invoice.id,
+        "enrollment_id": invoice.enrollment_id,
+        "amount": invoice.amount,
+        "status": invoice.status.value,
+        "created_at": invoice.created_at,
+    }
+
+
+@router.get("/invoices/{invoice_id}/pdf")
+async def get_invoice_pdf(
+    invoice_id: int,
+    session: AsyncSession = Depends(get_session),
+    _current_user: User = Depends(require_roles(*INVOICE_ROLES)),
+) -> Response:
+    stmt = (
+        select(
+            Invoice.id,
+            Invoice.amount,
+            Invoice.status,
+            Invoice.created_at,
+            Student.name.label("student_name"),
+            Course.name.label("course_name"),
+        )
+        .join(Enrollment, Invoice.enrollment_id == Enrollment.id)
+        .join(Student, Enrollment.student_id == Student.id)
+        .join(Course, Enrollment.course_id == Course.id)
+        .where(Invoice.id == invoice_id)
+        .limit(1)
+    )
+
+    row = (await session.execute(stmt)).first()
+    if row is None:
+        raise HTTPException(status_code=404, detail="Invoice not found")
+
+    status_value = row.status.value if hasattr(row.status, "value") else str(row.status)
+    created_at: datetime | None = row.created_at
+    created_at_text = created_at.strftime("%Y-%m-%d %H:%M") if created_at else "-"
+    amount_text = f"{float(row.amount):,.2f} Baht"
+
+    pdf = FPDF(orientation="P", unit="mm", format="A4")
+    pdf.set_auto_page_break(auto=True, margin=15)
+    pdf.add_page()
+
+    pdf.set_font("Helvetica", "B", 18)
+    pdf.cell(0, 10, "Ryota Japanese & English School", ln=True)
+
+    pdf.set_font("Helvetica", "", 12)
+    pdf.cell(0, 7, f"Invoice #: {row.id}", ln=True)
+    pdf.ln(2)
+
+    pdf.set_draw_color(220, 220, 220)
+    pdf.line(10, pdf.get_y(), 200, pdf.get_y())
+    pdf.ln(6)
+
+    def add_field(label: str, value: str) -> None:
+        label_width = 45
+        value_width = pdf.w - pdf.l_margin - pdf.r_margin - label_width
+
+        pdf.set_font("Helvetica", "B", 11)
+        pdf.cell(label_width, 7, f"{label}:")
+        pdf.set_font("Helvetica", "", 11)
+        pdf.multi_cell(value_width, 7, str(value) if value is not None else "-")
+
+    add_field("Student", row.student_name)
+    add_field("Course", row.course_name)
+    add_field("Amount", amount_text)
+    add_field("Date", created_at_text)
+    add_field("Status", status_value)
+
+    pdf.ln(8)
+    pdf.set_font("Helvetica", "", 10)
+    pdf.set_text_color(120, 120, 120)
+    pdf.multi_cell(
+        0,
+        5,
+        "Note: This invoice is generated for a manual transfer workflow. "
+        "After payment, it will be marked as awaiting confirmation until confirmed by staff.",
+    )
+
+    pdf_bytes = pdf.output(dest="S")
+    if isinstance(pdf_bytes, str):
+        pdf_bytes = pdf_bytes.encode("latin-1")
+    elif isinstance(pdf_bytes, bytearray):
+        pdf_bytes = bytes(pdf_bytes)
+
+    return Response(
+        content=pdf_bytes,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="invoice-{invoice_id}.pdf"'},
+    )
 
 
 @router.delete("/enrollments/{enrollment_id}", status_code=status.HTTP_204_NO_CONTENT)

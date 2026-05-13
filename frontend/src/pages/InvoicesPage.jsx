@@ -5,7 +5,7 @@ import DataTable from '../components/DataTable'
 import PageCard from '../components/PageCard'
 import { useAuth } from '../components/useAuth'
 import { useToast } from '../components/useToast'
-import { listInvoices, payInvoice } from '../services/invoices'
+import { confirmInvoice, downloadInvoicePdf, listInvoices, payInvoice } from '../services/invoices'
 
 const allowedRoles = new Set(['admin', 'receptionist'])
 
@@ -15,6 +15,8 @@ export default function InvoicesPage() {
   const [invoices, setInvoices] = useState([])
   const [loading, setLoading] = useState(false)
   const [payingInvoiceId, setPayingInvoiceId] = useState(null)
+  const [confirmingInvoiceId, setConfirmingInvoiceId] = useState(null)
+  const [downloadingInvoiceId, setDownloadingInvoiceId] = useState(null)
 
   const canAccess = allowedRoles.has(role)
 
@@ -56,15 +58,19 @@ export default function InvoicesPage() {
         render: (invoice) => {
           const status = invoice.status
           const isPaid = status === 'paid'
+          const isAwaiting = status === 'awaiting_confirmation'
+          const label = isPaid ? 'Paid' : isAwaiting ? 'Awaiting Confirmation' : 'Pending'
           return (
             <span
               className={`inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-medium ${
                 isPaid
                   ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                  : 'border-amber-200 bg-amber-50 text-amber-700'
+                  : isAwaiting
+                    ? 'border-blue-200 bg-blue-50 text-blue-700'
+                    : 'border-amber-200 bg-amber-50 text-amber-700'
               }`}
             >
-              {isPaid ? 'Paid' : 'Pending'}
+              {label}
             </span>
           )
         },
@@ -86,12 +92,40 @@ export default function InvoicesPage() {
     try {
       setPayingInvoiceId(invoice.id)
       await payInvoice(invoice.id)
-      pushToast('Invoice marked as paid', 'success')
+      pushToast('Payment submitted (awaiting confirmation)', 'success')
       await fetchInvoices()
     } catch (error) {
       pushToast(error.message, 'error')
     } finally {
       setPayingInvoiceId(null)
+    }
+  }
+
+  async function onConfirm(invoice) {
+    if (invoice.status !== 'awaiting_confirmation') {
+      return
+    }
+
+    try {
+      setConfirmingInvoiceId(invoice.id)
+      await confirmInvoice(invoice.id)
+      pushToast('Transfer confirmed', 'success')
+      await fetchInvoices()
+    } catch (error) {
+      pushToast(error.message, 'error')
+    } finally {
+      setConfirmingInvoiceId(null)
+    }
+  }
+
+  async function onDownloadPdf(invoice) {
+    try {
+      setDownloadingInvoiceId(invoice.id)
+      await downloadInvoicePdf(invoice.id)
+    } catch (error) {
+      pushToast(error.message, 'error')
+    } finally {
+      setDownloadingInvoiceId(null)
     }
   }
 
@@ -102,7 +136,7 @@ export default function InvoicesPage() {
   return (
     <PageCard
       title="Invoices"
-      subtitle="Mock billing invoices generated per enrollment"
+      subtitle="Manual transfer workflow: pending → awaiting confirmation → paid"
       actions={
         <button
           type="button"
@@ -122,6 +156,15 @@ export default function InvoicesPage() {
           emptyLabel="No invoices found"
           actions={(invoice) => (
             <div className="flex flex-wrap gap-2">
+              <button
+                type="button"
+                disabled={downloadingInvoiceId === invoice.id}
+                onClick={() => onDownloadPdf(invoice)}
+                className="rounded-md border border-stone-300 px-2 py-1 text-xs text-stone-700 hover:bg-stone-50 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                {downloadingInvoiceId === invoice.id ? 'Downloading...' : 'Download PDF'}
+              </button>
+
               {invoice.status === 'pending' ? (
                 <button
                   type="button"
@@ -130,6 +173,15 @@ export default function InvoicesPage() {
                   className="rounded-md bg-stone-900 px-2 py-1 text-xs font-medium text-white transition hover:bg-stone-700 disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {payingInvoiceId === invoice.id ? 'Paying...' : 'Pay'}
+                </button>
+              ) : invoice.status === 'awaiting_confirmation' ? (
+                <button
+                  type="button"
+                  disabled={confirmingInvoiceId === invoice.id}
+                  onClick={() => onConfirm(invoice)}
+                  className="rounded-md border border-blue-300 bg-blue-50 px-2 py-1 text-xs font-medium text-blue-800 transition hover:bg-blue-100 disabled:cursor-not-allowed disabled:opacity-60"
+                >
+                  {confirmingInvoiceId === invoice.id ? 'Confirming...' : 'Confirm Transfer'}
                 </button>
               ) : (
                 <span className="text-xs text-stone-500">—</span>
