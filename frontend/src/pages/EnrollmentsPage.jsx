@@ -160,7 +160,7 @@ export default function EnrollmentsPage() {
     <div className="space-y-5">
       <PageCard
         title="Enrollments"
-        subtitle="List/filter/create/delete enrollments and fetch by id"
+        subtitle="Manage enrollments"
         actions={
           <button
             type="button"

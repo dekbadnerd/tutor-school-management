@@ -164,6 +164,14 @@ class CourseAnalytics(BaseModel):
     utilization_percentage: float
 
 
+class RecentInvoice(BaseModel):
+    id: int
+    student_name: str
+    amount: int
+    status: str
+    created_at: datetime
+
+
 class DashboardStatsOut(BaseModel):
     """Response schema for dashboard statistics"""
     model_config = ConfigDict(from_attributes=True)
@@ -171,6 +179,9 @@ class DashboardStatsOut(BaseModel):
     total_students: int
     total_courses: int
     total_enrollments: int
+    total_revenue: int
+    pending_revenue: int
+    recent_invoices: list[RecentInvoice]
     courses_analytics: list[CourseAnalytics]
 
 

@@ -721,6 +721,45 @@ async def get_dashboard_stats(
         select(func.count()).select_from(Enrollment)
     )
 
+    # Calculate total revenue
+    total_revenue = await session.scalar(
+        select(func.sum(Invoice.amount)).where(Invoice.status == InvoiceStatus.paid)
+    )
+    total_revenue = int(total_revenue or 0)
+
+    # Calculate pending revenue
+    pending_revenue = await session.scalar(
+        select(func.sum(Invoice.amount)).where(Invoice.status.in_([InvoiceStatus.pending, InvoiceStatus.awaiting_confirmation]))
+    )
+    pending_revenue = int(pending_revenue or 0)
+
+    # Fetch recent invoices
+    recent_invoices_stmt = (
+        select(
+            Invoice.id,
+            Invoice.amount,
+            Invoice.status,
+            Invoice.created_at,
+            Student.name.label("student_name"),
+        )
+        .join(Enrollment, Invoice.enrollment_id == Enrollment.id)
+        .join(Student, Enrollment.student_id == Student.id)
+        .order_by(Invoice.id.desc())
+        .limit(5)
+    )
+    recent_invoices_data = await session.execute(recent_invoices_stmt)
+    
+    recent_invoices = []
+    for row in recent_invoices_data.all():
+        status_value = row.status.value if hasattr(row.status, "value") else str(row.status)
+        recent_invoices.append({
+            "id": row.id,
+            "student_name": row.student_name,
+            "amount": row.amount,
+            "status": status_value,
+            "created_at": row.created_at,
+        })
+
     # Get course-level analytics
     courses_data = await session.execute(
         select(Course.id, Course.name, Course.max_seats)
@@ -754,5 +793,8 @@ async def get_dashboard_stats(
         total_students=total_students or 0,
         total_courses=total_courses or 0,
         total_enrollments=total_enrollments or 0,
+        total_revenue=total_revenue,
+        pending_revenue=pending_revenue,
+        recent_invoices=recent_invoices,
         courses_analytics=courses_analytics,
     )
