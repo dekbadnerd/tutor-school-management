@@ -5,11 +5,13 @@ import Modal from '../components/Modal'
 import PageCard from '../components/PageCard'
 import { useToast } from '../components/useToast'
 import { createCourse, deleteCourse, getCourse, listCourses, updateCourse } from '../services/courses'
+import { listTeachers } from '../services/teachers'
 
-const initialForm = { name: '', price: 0, max_seats: 0 }
+const initialForm = { name: '', price: 0, max_seats: 0, teacher_id: '' }
 
 export default function CoursesPage() {
   const [courses, setCourses] = useState([])
+  const [teachersList, setTeachersList] = useState([])
   const [selectedCourse, setSelectedCourse] = useState(null)
   const [isDetailOpen, setIsDetailOpen] = useState(false)
   const [detailLoading, setDetailLoading] = useState(false)
@@ -23,6 +25,14 @@ export default function CoursesPage() {
   const columns = [
     { key: 'id', label: 'ID' },
     { key: 'name', label: 'Name' },
+    {
+      key: 'teacher_id',
+      label: 'Teacher',
+      render: (course) => {
+        const teacher = teachersList.find((t) => t.id === course.teacher_id)
+        return teacher ? (teacher.nickname || teacher.full_name) : 'Unknown'
+      },
+    },
     {
       key: 'price',
       label: 'Price',
@@ -47,11 +57,21 @@ export default function CoursesPage() {
     }
   }, [pushToast])
 
+  const fetchTeachers = useCallback(async () => {
+    try {
+      const data = await listTeachers()
+      setTeachersList(data)
+    } catch (error) {
+      pushToast(error.message, 'error')
+    }
+  }, [pushToast])
+
   useEffect(() => {
     queueMicrotask(() => {
       fetchCourses(false)
+      fetchTeachers()
     })
-  }, [fetchCourses])
+  }, [fetchCourses, fetchTeachers])
 
   function openCreateModal() {
     setEditTarget(null)
@@ -65,6 +85,7 @@ export default function CoursesPage() {
       name: course.name,
       price: course.price,
       max_seats: course.max_seats,
+      teacher_id: course.teacher_id || '',
     })
     setIsModalOpen(true)
   }
@@ -90,10 +111,16 @@ export default function CoursesPage() {
       name: form.name.trim(),
       price: Number(form.price),
       max_seats: Number(form.max_seats),
+      teacher_id: Number(form.teacher_id),
     }
 
     if (!payload.name) {
       pushToast('Name is required', 'error')
+      return
+    }
+
+    if (!payload.teacher_id) {
+      pushToast('Teacher is required', 'error')
       return
     }
 
@@ -144,7 +171,7 @@ export default function CoursesPage() {
     <div className="space-y-5">
       <PageCard
         title="Courses"
-        subtitle="CRUD for GET/POST/PATCH/DELETE /courses plus GET by id"
+        subtitle="Manage courses and assigned teachers"
         actions={
           <button
             type="button"
@@ -213,9 +240,15 @@ export default function CoursesPage() {
               <dt className="text-xs uppercase tracking-wide text-stone-500">ID</dt>
               <dd className="mt-1 font-medium text-stone-900">{selectedCourse.id}</dd>
             </div>
-            <div>
+            <div className="col-span-2">
               <dt className="text-xs uppercase tracking-wide text-stone-500">Name</dt>
               <dd className="mt-1 font-medium text-stone-900">{selectedCourse.name}</dd>
+            </div>
+            <div>
+              <dt className="text-xs uppercase tracking-wide text-stone-500">Teacher</dt>
+              <dd className="mt-1 font-medium text-stone-900">
+                {teachersList.find((t) => t.id === selectedCourse.teacher_id)?.full_name || 'Unknown'}
+              </dd>
             </div>
             <div>
               <dt className="text-xs uppercase tracking-wide text-stone-500">Price</dt>
@@ -265,6 +298,19 @@ export default function CoursesPage() {
               onChange={(event) => setForm((current) => ({ ...current, name: event.target.value }))}
               className="w-full rounded-lg border border-stone-300 px-3 py-2 outline-none ring-stone-200 transition focus:ring"
             />
+          </label>
+          <label className="block text-sm">
+            <span className="mb-1 block text-stone-600">Teacher</span>
+            <select
+              value={form.teacher_id}
+              onChange={(event) => setForm((current) => ({ ...current, teacher_id: event.target.value }))}
+              className="w-full rounded-lg border border-stone-300 px-3 py-2 outline-none ring-stone-200 transition focus:ring bg-white"
+            >
+              <option value="">Select Teacher...</option>
+              {teachersList.map((t) => (
+                <option key={t.id} value={t.id}>{t.full_name}</option>
+              ))}
+            </select>
           </label>
           <label className="block text-sm">
             <span className="mb-1 block text-stone-600">Price</span>

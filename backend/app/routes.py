@@ -259,7 +259,12 @@ async def create_course(
     session: AsyncSession = Depends(get_session),
     _current_user: User = Depends(require_roles(*WRITE_COURSE_ROLES)),
 ) -> CourseOut:
-    course = Course(name=payload.name, price=payload.price, max_seats=payload.max_seats)
+    course = Course(
+        name=payload.name, 
+        price=payload.price, 
+        max_seats=payload.max_seats,
+        teacher_id=payload.teacher_id,
+    )
     session.add(course)
     await session.commit()
     await session.refresh(course)
@@ -285,7 +290,7 @@ async def update_course(
     session: AsyncSession = Depends(get_session),
     _current_user: User = Depends(require_roles(*WRITE_COURSE_ROLES)),
 ) -> CourseOut:
-    if payload.name is None and payload.price is None and payload.max_seats is None:
+    if payload.name is None and payload.price is None and payload.max_seats is None and payload.teacher_id is None:
         raise HTTPException(status_code=400, detail="No fields to update")
 
     course = await session.get(Course, course_id)
@@ -308,6 +313,8 @@ async def update_course(
         course.name = payload.name
     if payload.price is not None:
         course.price = payload.price
+    if payload.teacher_id is not None:
+        course.teacher_id = payload.teacher_id
 
     await session.commit()
     await session.refresh(course)

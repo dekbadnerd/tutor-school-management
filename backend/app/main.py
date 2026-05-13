@@ -6,7 +6,7 @@ from sqlalchemy import func, select
 
 from .auth import hash_password
 from .db import SessionLocal, engine
-from .models import Base, Course, Enrollment, Student, Teacher, User, UserRole
+from .models import Base, Course, Enrollment, Invoice, Student, Teacher, User, UserRole
 from .routes import router
 
 app = FastAPI(title="Tutor School Management")
@@ -75,10 +75,12 @@ async def seed_demo_data() -> None:
 
 			course_count = await session.scalar(select(func.count()).select_from(Course))
 			if not course_count:
+				teacher = await session.scalar(select(Teacher).order_by(Teacher.id).limit(1))
+				teacher_id = teacher.id if teacher else 1
 				session.add_all(
 					[
-						Course(name="English Beginner", price=20000, max_seats=2),
-						Course(name="Japanese Beginner", price=20000, max_seats=2),
+						Course(name="English Beginner", price=20000, max_seats=2, teacher_id=teacher_id),
+						Course(name="Japanese Beginner", price=20000, max_seats=2, teacher_id=teacher_id),
 					]
 				)
 				await session.flush()
@@ -88,11 +90,13 @@ async def seed_demo_data() -> None:
 				students = (await session.execute(select(Student).order_by(Student.id))).scalars().all()
 				courses = (await session.execute(select(Course).order_by(Course.id))).scalars().all()
 				if students and courses:
-					enrollments_to_add = []
 					for student, course in list(zip(students, courses))[:2]:
-						enrollments_to_add.append(Enrollment(student_id=student.id, course_id=course.id))
-					if enrollments_to_add:
-						session.add_all(enrollments_to_add)
+						enrollment = Enrollment(student_id=student.id, course_id=course.id)
+						session.add(enrollment)
+						await session.flush() 
+
+						invoice = Invoice(enrollment_id=enrollment.id, amount=course.price)
+						session.add(invoice)
 
 			await session.commit()
 		except Exception:
