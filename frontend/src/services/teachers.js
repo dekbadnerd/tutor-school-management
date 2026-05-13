@@ -19,3 +19,7 @@ export function updateTeacher(teacherId, payload) {
 export function deleteTeacher(teacherId) {
   return apiClient.del(`/teachers/${teacherId}`)
 }
+
+export function listTeacherUsers() {
+  return apiClient.get('/users/teachers')
+}

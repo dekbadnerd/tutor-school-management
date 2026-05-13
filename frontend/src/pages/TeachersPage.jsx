@@ -9,6 +9,7 @@ import {
   createTeacher,
   deleteTeacher,
   getTeacher,
+  listTeacherUsers,
   listTeachers,
   updateTeacher,
 } from '../services/teachers'
@@ -27,6 +28,7 @@ export default function TeachersPage() {
   const { role } = useAuth()
   const isAdmin = role === 'admin'
   const [teachers, setTeachers] = useState([])
+  const [teacherUsers, setTeacherUsers] = useState([])
   const [selectedTeacher, setSelectedTeacher] = useState(null)
   const [isDetailOpen, setIsDetailOpen] = useState(false)
   const [detailLoading, setDetailLoading] = useState(false)
@@ -69,11 +71,21 @@ export default function TeachersPage() {
     }
   }, [pushToast])
 
+  const fetchTeacherUsers = useCallback(async () => {
+    try {
+      const data = await listTeacherUsers()
+      setTeacherUsers(data)
+    } catch (error) {
+      pushToast(error.message, 'error')
+    }
+  }, [pushToast])
+
   useEffect(() => {
     queueMicrotask(() => {
       fetchTeachers(false)
+      fetchTeacherUsers()
     })
-  }, [fetchTeachers])
+  }, [fetchTeachers, fetchTeacherUsers])
 
   function openCreateModal() {
     setEditTarget(null)
@@ -295,15 +307,18 @@ export default function TeachersPage() {
         <form id="teacher-form" onSubmit={onSave} className="space-y-3">
           {!editTarget && (
              <label className="block text-sm">
-               <span className="mb-1 block text-stone-600">User ID *</span>
-               <input
+               <span className="mb-1 block text-stone-600">User *</span>
+               <select
                  required
-                 type="number"
                  value={form.user_id || ''}
                  onChange={(e) => setForm((curr) => ({ ...curr, user_id: e.target.value }))}
-                 className="w-full rounded-lg border border-stone-300 px-3 py-2 outline-none ring-stone-200 transition focus:ring"
-                 placeholder="e.g. 3"
-               />
+                 className="w-full rounded-lg border border-stone-300 px-3 py-2 outline-none ring-stone-200 transition focus:ring bg-white"
+               >
+                 <option value="">Select a User...</option>
+                 {teacherUsers.map((u) => (
+                   <option key={u.id} value={u.id}>{u.username}</option>
+                 ))}
+               </select>
              </label>
           )}
           <label className="block text-sm">

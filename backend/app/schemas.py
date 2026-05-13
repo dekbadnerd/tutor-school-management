@@ -33,6 +33,13 @@ class CurrentUserOut(BaseModel):
     role: UserRole
 
 
+class UserOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    username: str
+
+
 class StudentCreate(BaseModel):
     name: str = Field(..., min_length=1)
     phone: str = Field(..., min_length=1)

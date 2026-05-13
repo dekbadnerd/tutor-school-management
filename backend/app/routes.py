@@ -30,6 +30,7 @@ from .schemas import (
     TeacherOut,
     TeacherUpdate,
     TokenOut,
+    UserOut,
 )
 
 router = APIRouter()
@@ -148,6 +149,15 @@ async def delete_student(
         raise HTTPException(status_code=409, detail="Cannot delete student with enrollments")
 
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get("/users/teachers", response_model=list[UserOut])
+async def list_teacher_users(
+    session: AsyncSession = Depends(get_session),
+    _current_user: User = Depends(require_roles(*WRITE_TEACHER_ROLES)),
+) -> list[UserOut]:
+    result = await session.execute(select(User).where(User.role == UserRole.teacher).order_by(User.id))
+    return list(result.scalars().all())
 
 
 @router.get("/teachers", response_model=list[TeacherOut])
