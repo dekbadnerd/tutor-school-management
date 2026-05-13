@@ -429,47 +429,103 @@ async def get_invoice_pdf(
     status_value = row.status.value if hasattr(row.status, "value") else str(row.status)
     created_at: datetime | None = row.created_at
     created_at_text = created_at.strftime("%Y-%m-%d %H:%M") if created_at else "-"
-    amount_text = f"{float(row.amount):,.2f} Baht"
+    amount_str = f"{float(row.amount):,.2f}"
 
     pdf = FPDF(orientation="P", unit="mm", format="A4")
     pdf.set_auto_page_break(auto=True, margin=15)
     pdf.add_page()
 
-    pdf.set_font("Helvetica", "B", 18)
-    pdf.cell(0, 10, "Ryota Japanese & English School", ln=True)
-
-    pdf.set_font("Helvetica", "", 12)
-    pdf.cell(0, 7, f"Invoice #: {row.id}", ln=True)
-    pdf.ln(2)
-
-    pdf.set_draw_color(220, 220, 220)
-    pdf.line(10, pdf.get_y(), 200, pdf.get_y())
-    pdf.ln(6)
-
-    def add_field(label: str, value: str) -> None:
-        label_width = 45
-        value_width = pdf.w - pdf.l_margin - pdf.r_margin - label_width
-
-        pdf.set_font("Helvetica", "B", 11)
-        pdf.cell(label_width, 7, f"{label}:")
-        pdf.set_font("Helvetica", "", 11)
-        pdf.multi_cell(value_width, 7, str(value) if value is not None else "-")
-
-    add_field("Student", row.student_name)
-    add_field("Course", row.course_name)
-    add_field("Amount", amount_text)
-    add_field("Date", created_at_text)
-    add_field("Status", status_value)
-
+    # 1. Header/Letterhead
+    pdf.set_font("Helvetica", "B", 22)
+    pdf.set_text_color(33, 37, 41)
+    pdf.cell(0, 12, "Ryota Japanese & English School", ln=True, align="C")
+    
+    pdf.set_font("Helvetica", "", 11)
+    pdf.set_text_color(100, 100, 100)
+    pdf.cell(0, 6, "Professional Language Education", ln=True, align="C")
     pdf.ln(8)
+
+    pdf.set_draw_color(200, 200, 200)
+    pdf.line(10, pdf.get_y(), 200, pdf.get_y())
+    pdf.ln(10)
+
+    # 2. Customer Info (Left)
+    pdf.set_font("Helvetica", "B", 16)
+    pdf.set_text_color(0, 0, 0)
+    pdf.cell(0, 8, "INVOICE", ln=True)
+    pdf.ln(4)
+
+    pdf.set_font("Helvetica", "B", 10)
+    pdf.cell(30, 6, "Student Name:", 0, 0)
     pdf.set_font("Helvetica", "", 10)
+    pdf.cell(60, 6, str(row.student_name), 0, 1)
+
+    pdf.set_font("Helvetica", "B", 10)
+    pdf.cell(30, 6, "Invoice ID:", 0, 0)
+    pdf.set_font("Helvetica", "", 10)
+    pdf.cell(60, 6, str(row.id), 0, 1)
+
+    pdf.set_font("Helvetica", "B", 10)
+    pdf.cell(30, 6, "Date:", 0, 0)
+    pdf.set_font("Helvetica", "", 10)
+    pdf.cell(60, 6, created_at_text, 0, 1)
+
+    pdf.set_font("Helvetica", "B", 10)
+    pdf.cell(30, 6, "Status:", 0, 0)
+    pdf.set_font("Helvetica", "B", 10)
+    if status_value.lower() == "paid":
+        pdf.set_text_color(40, 167, 69)
+    elif status_value.lower() == "awaiting_confirmation":
+        pdf.set_text_color(253, 126, 20)
+    else:
+        pdf.set_text_color(220, 53, 69)
+    pdf.cell(60, 6, str(status_value).replace("_", " ").upper(), 0, 1)
+    
+    pdf.set_text_color(0, 0, 0)
+    pdf.ln(10)
+
+    # 3. Structured Table
+    pdf.set_font("Helvetica", "B", 11)
+    pdf.set_fill_color(240, 240, 240)
+    pdf.set_draw_color(200, 200, 200)
+    
+    w_no = 15
+    w_desc = 115
+    w_qty = 20
+    w_price = 40
+    
+    pdf.cell(w_no, 8, "No.", border=1, fill=True, align="C")
+    pdf.cell(w_desc, 8, "Description", border=1, fill=True, align="C")
+    pdf.cell(w_qty, 8, "Qty", border=1, fill=True, align="C")
+    pdf.cell(w_price, 8, "Price", border=1, fill=True, align="C", ln=True)
+
+    pdf.set_font("Helvetica", "", 11)
+    pdf.cell(w_no, 10, "1", border=1, align="C")
+    pdf.cell(w_desc, 10, f" {str(row.course_name)}", border=1)
+    pdf.cell(w_qty, 10, "1", border=1, align="C")
+    pdf.cell(w_price, 10, amount_str, border=1, align="R", ln=True)
+
+    # 4. Footer with Total Amount and Bank Transfer details
+    pdf.ln(5)
+    
+    pdf.set_font("Helvetica", "B", 12)
+    pdf.cell(w_no + w_desc + w_qty, 10, "Total Amount: ", align="R", border=0)
+    pdf.cell(w_price, 10, f"{amount_str} Baht", align="R", border=0, ln=True)
+
+    pdf.ln(20)
+
+    pdf.set_font("Helvetica", "B", 11)
+    pdf.cell(0, 6, "Payment Details (Bank Transfer):", ln=True)
+    pdf.set_font("Helvetica", "", 10)
+    pdf.cell(0, 6, "Bank: Kasikorn Bank (KBank)", ln=True)
+    pdf.cell(0, 6, "Account Name: Ryota School", ln=True)
+    pdf.cell(0, 6, "Account Number: 123-4-56789-0", ln=True)
+    
+    pdf.ln(15)
     pdf.set_text_color(120, 120, 120)
-    pdf.multi_cell(
-        0,
-        5,
-        "Note: This invoice is generated for a manual transfer workflow. "
-        "After payment, it will be marked as awaiting confirmation until confirmed by staff.",
-    )
+    pdf.set_font("Helvetica", "I", 9)
+    pdf.multi_cell(0, 5, "Please include your Invoice ID in the transfer notes. "
+                         "After payment, the status will be updated upon staff confirmation.")
 
     pdf_bytes = pdf.output(dest="S")
     if isinstance(pdf_bytes, str):
