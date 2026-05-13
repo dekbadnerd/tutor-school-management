@@ -9,7 +9,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from .auth import create_access_token, verify_password
+from .auth import create_access_token, verify_password, hash_password
 from .dependencies import get_current_user, require_roles
 from .db import get_session
 from .models import Course, Enrollment, Invoice, InvoiceStatus, Student, Teacher, User, UserRole
@@ -30,6 +30,7 @@ from .schemas import (
     TeacherOut,
     TeacherUpdate,
     TokenOut,
+    UserCreate,
     UserOut,
 )
 
@@ -151,10 +152,28 @@ async def delete_student(
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
+@router.post("/users", response_model=UserOut, status_code=status.HTTP_201_CREATED)
+async def create_user(
+    payload: UserCreate,
+    session: AsyncSession = Depends(get_session),
+    _current_user: User = Depends(require_roles(*WRITE_TEACHER_ROLES)),
+) -> UserOut:
+    existing_user = await session.scalar(select(User).where(User.username == payload.username))
+    if existing_user:
+        raise HTTPException(status_code=400, detail="Username already registered")
+
+    hashed_pw = hash_password(payload.password)
+    new_user = User(username=payload.username, hashed_password=hashed_pw, role=payload.role)
+    session.add(new_user)
+    await session.commit()
+    await session.refresh(new_user)
+    return new_user
+
+
 @router.get("/users/teachers", response_model=list[UserOut])
 async def list_teacher_users(
     session: AsyncSession = Depends(get_session),
-    _current_user: User = Depends(require_roles(*WRITE_TEACHER_ROLES)),
+    _current_user: User = Depends(require_roles(*INVOICE_ROLES)),
 ) -> list[UserOut]:
     result = await session.execute(select(User).where(User.role == UserRole.teacher).order_by(User.id))
     return list(result.scalars().all())

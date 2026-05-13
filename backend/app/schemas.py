@@ -33,6 +33,19 @@ class CurrentUserOut(BaseModel):
     role: UserRole
 
 
+class UserCreate(BaseModel):
+    username: str = Field(..., min_length=1)
+    password: str = Field(..., min_length=1)
+    role: UserRole
+
+    @field_validator("username", mode="before")
+    @classmethod
+    def strip_username(cls, value):
+        if isinstance(value, str):
+            return value.strip()
+        return value
+
+
 class UserOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

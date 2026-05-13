@@ -23,3 +23,7 @@ export function deleteTeacher(teacherId) {
 export function listTeacherUsers() {
   return apiClient.get('/users/teachers')
 }
+
+export function createUser(payload) {
+  return apiClient.post('/users', { body: payload })
+}

@@ -7,6 +7,7 @@ import { useAuth } from '../components/useAuth'
 import { useToast } from '../components/useToast'
 import {
   createTeacher,
+  createUser,
   deleteTeacher,
   getTeacher,
   listTeacherUsers,
@@ -35,6 +36,9 @@ export default function TeachersPage() {
   const [loading, setLoading] = useState(false)
   const [saving, setSaving] = useState(false)
   const [isModalOpen, setIsModalOpen] = useState(false)
+  const [isAccountModalOpen, setIsAccountModalOpen] = useState(false)
+  const [accountSaving, setAccountSaving] = useState(false)
+  const [accountForm, setAccountForm] = useState({ username: '', password: '' })
   const [editTarget, setEditTarget] = useState(null)
   const [form, setForm] = useState(initialForm)
   const { pushToast } = useToast()
@@ -162,6 +166,31 @@ export default function TeachersPage() {
     }
   }
 
+  async function onAccountSave(event) {
+    event.preventDefault()
+    if (!accountForm.username.trim() || !accountForm.password) {
+      pushToast('Username and password are required', 'error')
+      return
+    }
+
+    try {
+      setAccountSaving(true)
+      await createUser({
+        username: accountForm.username.trim(),
+        password: accountForm.password,
+        role: 'teacher',
+      })
+      pushToast('User account created', 'success')
+      setIsAccountModalOpen(false)
+      setAccountForm({ username: '', password: '' })
+      await fetchTeacherUsers()
+    } catch (error) {
+      pushToast(error.message, 'error')
+    } finally {
+      setAccountSaving(false)
+    }
+  }
+
   async function onDelete(teacherId) {
     const ok = window.confirm('Delete this teacher?')
     if (!ok) return
@@ -186,13 +215,22 @@ export default function TeachersPage() {
         subtitle="Manage teacher profiles"
         actions={
           isAdmin && (
-            <button
-              type="button"
-              onClick={openCreateModal}
-              className="rounded-lg bg-stone-900 px-3 py-2 text-sm font-medium text-white transition hover:bg-stone-700"
-            >
-              New Teacher
-            </button>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setIsAccountModalOpen(true)}
+                className="rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm font-medium text-stone-700 transition hover:bg-stone-50"
+              >
+                Create Account
+              </button>
+              <button
+                type="button"
+                onClick={openCreateModal}
+                className="rounded-lg bg-stone-900 px-3 py-2 text-sm font-medium text-white transition hover:bg-stone-700"
+              >
+                New Teacher
+              </button>
+            </div>
           )
         }
       >
@@ -371,6 +409,53 @@ export default function TeachersPage() {
               className="rounded border-stone-300 text-stone-900 focus:ring-stone-900"
             />
             <span className="text-stone-600 font-medium">Is Active</span>
+          </label>
+        </form>
+      </Modal>
+
+      <Modal
+        open={isAccountModalOpen}
+        onClose={() => setIsAccountModalOpen(false)}
+        title="Create Teacher Account"
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => setIsAccountModalOpen(false)}
+              className="rounded-lg border border-stone-300 px-3 py-2 text-sm text-stone-700 hover:bg-stone-50"
+            >
+              Cancel
+            </button>
+            <button
+              type="submit"
+              form="account-form"
+              disabled={accountSaving}
+              className="rounded-lg bg-stone-900 px-3 py-2 text-sm font-medium text-white hover:bg-stone-700 disabled:opacity-60"
+            >
+              {accountSaving ? 'Creating...' : 'Create'}
+            </button>
+          </>
+        }
+      >
+        <form id="account-form" onSubmit={onAccountSave} className="space-y-3">
+          <label className="block text-sm">
+            <span className="mb-1 block text-stone-600">Username *</span>
+            <input
+              required
+              value={accountForm.username}
+              onChange={(e) => setAccountForm((curr) => ({ ...curr, username: e.target.value }))}
+              className="w-full rounded-lg border border-stone-300 px-3 py-2 outline-none ring-stone-200 transition focus:ring"
+            />
+          </label>
+          <label className="block text-sm">
+            <span className="mb-1 block text-stone-600">Password *</span>
+            <input
+              required
+              type="password"
+              value={accountForm.password}
+              onChange={(e) => setAccountForm((curr) => ({ ...curr, password: e.target.value }))}
+              className="w-full rounded-lg border border-stone-300 px-3 py-2 outline-none ring-stone-200 transition focus:ring"
+            />
           </label>
         </form>
       </Modal>
