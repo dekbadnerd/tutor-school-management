@@ -12,7 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from .auth import create_access_token, verify_password
 from .dependencies import get_current_user, require_roles
 from .db import get_session
-from .models import Course, Enrollment, Invoice, InvoiceStatus, Student, User, UserRole
+from .models import Course, Enrollment, Invoice, InvoiceStatus, Student, Teacher, User, UserRole
 from .schemas import (
     CourseAnalytics,
     CourseCreate,
@@ -26,6 +26,9 @@ from .schemas import (
     StudentCreate,
     StudentOut,
     StudentUpdate,
+    TeacherCreate,
+    TeacherOut,
+    TeacherUpdate,
     TokenOut,
 )
 
@@ -34,6 +37,7 @@ router = APIRouter()
 READ_ROLES = (UserRole.admin, UserRole.receptionist, UserRole.teacher)
 WRITE_STUDENT_ENROLLMENT_ROLES = (UserRole.admin, UserRole.receptionist)
 WRITE_COURSE_ROLES = (UserRole.admin,)
+WRITE_TEACHER_ROLES = (UserRole.admin,)
 INVOICE_ROLES = (UserRole.admin, UserRole.receptionist)
 
 
@@ -75,7 +79,16 @@ async def create_student(
     session: AsyncSession = Depends(get_session),
     _current_user: User = Depends(require_roles(*WRITE_STUDENT_ENROLLMENT_ROLES)),
 ) -> StudentOut:
-    student = Student(name=payload.name, phone=payload.phone)
+    student = Student(
+        name=payload.name,
+        phone=payload.phone,
+        nickname=payload.nickname,
+        dob=payload.dob,
+        gender=payload.gender,
+        nationality=payload.nationality,
+        current_school=payload.current_school,
+        occupation=payload.occupation,
+    )
     session.add(student)
     await session.commit()
     await session.refresh(student)
@@ -101,17 +114,16 @@ async def update_student(
     session: AsyncSession = Depends(get_session),
     _current_user: User = Depends(require_roles(*WRITE_STUDENT_ENROLLMENT_ROLES)),
 ) -> StudentOut:
-    if payload.name is None and payload.phone is None:
+    update_data = payload.model_dump(exclude_unset=True)
+    if not update_data:
         raise HTTPException(status_code=400, detail="No fields to update")
 
     student = await session.get(Student, student_id)
     if student is None:
         raise HTTPException(status_code=404, detail="Student not found")
 
-    if payload.name is not None:
-        student.name = payload.name
-    if payload.phone is not None:
-        student.phone = payload.phone
+    for key, value in update_data.items():
+        setattr(student, key, value)
 
     await session.commit()
     await session.refresh(student)
@@ -134,6 +146,100 @@ async def delete_student(
     except IntegrityError:
         await session.rollback()
         raise HTTPException(status_code=409, detail="Cannot delete student with enrollments")
+
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.get("/teachers", response_model=list[TeacherOut])
+async def list_teachers(
+    session: AsyncSession = Depends(get_session),
+    _current_user: User = Depends(require_roles(*READ_ROLES)),
+) -> list[TeacherOut]:
+    result = await session.execute(select(Teacher).order_by(Teacher.id))
+    return list(result.scalars().all())
+
+
+@router.post("/teachers", response_model=TeacherOut, status_code=status.HTTP_201_CREATED)
+async def create_teacher(
+    payload: TeacherCreate,
+    session: AsyncSession = Depends(get_session),
+    _current_user: User = Depends(require_roles(*WRITE_TEACHER_ROLES)),
+) -> TeacherOut:
+    user = await session.get(User, payload.user_id)
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found")
+        
+    teacher = Teacher(
+        user_id=payload.user_id,
+        full_name=payload.full_name,
+        nickname=payload.nickname,
+        phone=payload.phone,
+        specialty=payload.specialty,
+        bio=payload.bio,
+        is_active=payload.is_active,
+    )
+    session.add(teacher)
+    await session.commit()
+    await session.refresh(teacher)
+    return teacher
+
+
+@router.get("/teachers/{teacher_id}", response_model=TeacherOut)
+async def get_teacher(
+    teacher_id: int,
+    session: AsyncSession = Depends(get_session),
+    _current_user: User = Depends(require_roles(*READ_ROLES)),
+) -> TeacherOut:
+    teacher = await session.get(Teacher, teacher_id)
+    if teacher is None:
+        raise HTTPException(status_code=404, detail="Teacher not found")
+    return teacher
+
+
+@router.patch("/teachers/{teacher_id}", response_model=TeacherOut)
+async def update_teacher(
+    teacher_id: int,
+    payload: TeacherUpdate,
+    session: AsyncSession = Depends(get_session),
+    _current_user: User = Depends(require_roles(*WRITE_TEACHER_ROLES)),
+) -> TeacherOut:
+    teacher = await session.get(Teacher, teacher_id)
+    if teacher is None:
+        raise HTTPException(status_code=404, detail="Teacher not found")
+
+    update_data = payload.model_dump(exclude_unset=True)
+    if not update_data:
+        raise HTTPException(status_code=400, detail="No fields to update")
+        
+    if "user_id" in update_data and update_data["user_id"] is not None:
+        user = await session.get(User, update_data["user_id"])
+        if not user:
+            raise HTTPException(status_code=404, detail="User not found")
+
+    for key, value in update_data.items():
+        setattr(teacher, key, value)
+
+    await session.commit()
+    await session.refresh(teacher)
+    return teacher
+
+
+@router.delete("/teachers/{teacher_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_teacher(
+    teacher_id: int,
+    session: AsyncSession = Depends(get_session),
+    _current_user: User = Depends(require_roles(*WRITE_TEACHER_ROLES)),
+) -> Response:
+    try:
+        teacher = await session.get(Teacher, teacher_id)
+        if teacher is None:
+            raise HTTPException(status_code=404, detail="Teacher not found")
+
+        await session.delete(teacher)
+        await session.commit()
+    except IntegrityError:
+        await session.rollback()
+        raise HTTPException(status_code=409, detail="Cannot delete teacher with existing records")
 
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 

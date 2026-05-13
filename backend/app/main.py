@@ -1,10 +1,12 @@
+from datetime import date
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import func, select
 
 from .auth import hash_password
-from .db import SessionLocal
-from .models import Course, Enrollment, Student, User, UserRole
+from .db import SessionLocal, engine
+from .models import Base, Course, Enrollment, Student, Teacher, User, UserRole
 from .routes import router
 
 app = FastAPI(title="Tutor School Management")
@@ -22,6 +24,9 @@ app.include_router(router)
 
 @app.on_event("startup")
 async def seed_demo_data() -> None:
+	async with engine.begin() as conn:
+		await conn.run_sync(Base.metadata.create_all)
+
 	async with SessionLocal() as session:
 		try:
 			for username, role, password in [
@@ -37,11 +42,36 @@ async def seed_demo_data() -> None:
 			if not student_count:
 				session.add_all(
 					[
-						Student(name="Alice Tanaka", phone="0900000001"),
-						Student(name="Bob Smith", phone="0900000002"),
+						Student(
+							name="Alice Tanaka", phone="0900000001",
+							nickname="Ali", dob=date(2010, 5, 12), gender="Female",
+							nationality="Japanese", current_school="Tokyo High", occupation="Student"
+						),
+						Student(
+							name="Bob Smith", phone="0900000002",
+							nickname="Bobby", dob=date(2009, 8, 22), gender="Male",
+							nationality="American", current_school="International School", occupation="Student"
+						),
 					]
 				)
 				await session.flush()
+
+			teacher_count = await session.scalar(select(func.count()).select_from(Teacher))
+			if not teacher_count:
+				teacher_user = await session.scalar(select(User).where(User.username == "teacher"))
+				if teacher_user:
+					session.add(
+						Teacher(
+							user_id=teacher_user.id,
+							full_name="Sensei Sato",
+							nickname="Sato-sensei",
+							phone="08012345678",
+							specialty="Japanese",
+							bio="Experienced Japanese teacher with 10 years of experience.",
+							is_active=True,
+						)
+					)
+					await session.flush()
 
 			course_count = await session.scalar(select(func.count()).select_from(Course))
 			if not course_count:

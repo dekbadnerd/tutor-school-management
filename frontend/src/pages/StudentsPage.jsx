@@ -12,7 +12,19 @@ import {
   updateStudent,
 } from '../services/students'
 
-const initialForm = { name: '', phone: '' }
+const initialForm = {
+  name: '',
+  phone: '',
+  nickname: '',
+  dob: '',
+  gender: '',
+  nationality: '',
+  current_school: '',
+  occupation: '',
+  grade_level: '',
+  parent_name: '',
+  parent_phone: '',
+}
 
 export default function StudentsPage() {
   const [students, setStudents] = useState([])
@@ -29,6 +41,7 @@ export default function StudentsPage() {
   const columns = [
     { key: 'id', label: 'ID' },
     { key: 'name', label: 'Name' },
+    { key: 'nickname', label: 'Nickname' },
     { key: 'phone', label: 'Phone' },
   ]
 
@@ -62,7 +75,19 @@ export default function StudentsPage() {
 
   function openEditModal(student) {
     setEditTarget(student)
-    setForm({ name: student.name, phone: student.phone })
+    setForm({
+      name: student.name || '',
+      phone: student.phone || '',
+      nickname: student.nickname || '',
+      dob: student.dob || '',
+      gender: student.gender || '',
+      nationality: student.nationality || '',
+      current_school: student.current_school || '',
+      occupation: student.occupation || '',
+      grade_level: student.grade_level || '',
+      parent_name: student.parent_name || '',
+      parent_phone: student.parent_phone || '',
+    })
     setIsModalOpen(true)
   }
 
@@ -93,11 +118,20 @@ export default function StudentsPage() {
 
     try {
       setSaving(true)
+      const payload = { ...form, name, phone }
+      
+      // Clean up empty strings for optional fields
+      Object.keys(payload).forEach(key => {
+        if (payload[key] === '') {
+          payload[key] = null
+        }
+      })
+
       if (editTarget) {
-        await updateStudent(editTarget.id, { name, phone })
+        await updateStudent(editTarget.id, payload)
         pushToast('Student updated', 'success')
       } else {
-        await createStudent({ name, phone })
+        await createStudent(payload)
         pushToast('Student created', 'success')
       }
       setIsModalOpen(false)
@@ -133,7 +167,7 @@ export default function StudentsPage() {
     <div className="space-y-5">
       <PageCard
         title="Students"
-        subtitle="CRUD for GET/POST/PATCH/DELETE /students plus GET by id"
+        subtitle="Manage student profiles and details"
         actions={
           <button
             type="button"
@@ -207,8 +241,44 @@ export default function StudentsPage() {
               <dd className="mt-1 font-medium text-stone-900">{selectedStudent.name}</dd>
             </div>
             <div>
+              <dt className="text-xs uppercase tracking-wide text-stone-500">Nickname</dt>
+              <dd className="mt-1 font-medium text-stone-900">{selectedStudent.nickname || '-'}</dd>
+            </div>
+            <div>
               <dt className="text-xs uppercase tracking-wide text-stone-500">Phone</dt>
               <dd className="mt-1 font-medium text-stone-900">{selectedStudent.phone}</dd>
+            </div>
+            <div>
+              <dt className="text-xs uppercase tracking-wide text-stone-500">DOB</dt>
+              <dd className="mt-1 font-medium text-stone-900">{selectedStudent.dob || '-'}</dd>
+            </div>
+            <div>
+              <dt className="text-xs uppercase tracking-wide text-stone-500">Gender</dt>
+              <dd className="mt-1 font-medium text-stone-900">{selectedStudent.gender || '-'}</dd>
+            </div>
+            <div>
+              <dt className="text-xs uppercase tracking-wide text-stone-500">Nationality</dt>
+              <dd className="mt-1 font-medium text-stone-900">{selectedStudent.nationality || '-'}</dd>
+            </div>
+            <div>
+              <dt className="text-xs uppercase tracking-wide text-stone-500">Current School</dt>
+              <dd className="mt-1 font-medium text-stone-900">{selectedStudent.current_school || '-'}</dd>
+            </div>
+            <div>
+              <dt className="text-xs uppercase tracking-wide text-stone-500">Grade Level</dt>
+              <dd className="mt-1 font-medium text-stone-900">{selectedStudent.grade_level || '-'}</dd>
+            </div>
+            <div>
+              <dt className="text-xs uppercase tracking-wide text-stone-500">Occupation</dt>
+              <dd className="mt-1 font-medium text-stone-900">{selectedStudent.occupation || '-'}</dd>
+            </div>
+            <div>
+              <dt className="text-xs uppercase tracking-wide text-stone-500">Parent Name</dt>
+              <dd className="mt-1 font-medium text-stone-900">{selectedStudent.parent_name || '-'}</dd>
+            </div>
+            <div>
+              <dt className="text-xs uppercase tracking-wide text-stone-500">Parent Phone</dt>
+              <dd className="mt-1 font-medium text-stone-900">{selectedStudent.parent_phone || '-'}</dd>
             </div>
           </dl>
         ) : (
@@ -240,20 +310,100 @@ export default function StudentsPage() {
           </>
         }
       >
-        <form id="student-form" onSubmit={onSave} className="space-y-3">
+        <form id="student-form" onSubmit={onSave} className="grid grid-cols-1 md:grid-cols-2 gap-3">
           <label className="block text-sm">
-            <span className="mb-1 block text-stone-600">Name</span>
+            <span className="mb-1 block text-stone-600">Name *</span>
             <input
+              required
               value={form.name}
               onChange={(event) => setForm((current) => ({ ...current, name: event.target.value }))}
               className="w-full rounded-lg border border-stone-300 px-3 py-2 outline-none ring-stone-200 transition focus:ring"
             />
           </label>
           <label className="block text-sm">
-            <span className="mb-1 block text-stone-600">Phone</span>
+            <span className="mb-1 block text-stone-600">Nickname</span>
             <input
+              value={form.nickname}
+              onChange={(event) => setForm((current) => ({ ...current, nickname: event.target.value }))}
+              className="w-full rounded-lg border border-stone-300 px-3 py-2 outline-none ring-stone-200 transition focus:ring"
+            />
+          </label>
+          <label className="block text-sm">
+            <span className="mb-1 block text-stone-600">Phone *</span>
+            <input
+              required
               value={form.phone}
               onChange={(event) => setForm((current) => ({ ...current, phone: event.target.value }))}
+              className="w-full rounded-lg border border-stone-300 px-3 py-2 outline-none ring-stone-200 transition focus:ring"
+            />
+          </label>
+          <label className="block text-sm">
+            <span className="mb-1 block text-stone-600">Date of Birth</span>
+            <input
+              type="date"
+              value={form.dob}
+              onChange={(event) => setForm((current) => ({ ...current, dob: event.target.value }))}
+              className="w-full rounded-lg border border-stone-300 px-3 py-2 outline-none ring-stone-200 transition focus:ring"
+            />
+          </label>
+          <label className="block text-sm">
+            <span className="mb-1 block text-stone-600">Gender</span>
+            <select
+              value={form.gender}
+              onChange={(event) => setForm((current) => ({ ...current, gender: event.target.value }))}
+              className="w-full rounded-lg border border-stone-300 px-3 py-2 outline-none ring-stone-200 transition focus:ring bg-white"
+            >
+              <option value="">Select Gender...</option>
+              <option value="Male">Male</option>
+              <option value="Female">Female</option>
+              <option value="Other">Other</option>
+            </select>
+          </label>
+          <label className="block text-sm">
+            <span className="mb-1 block text-stone-600">Nationality</span>
+            <input
+              value={form.nationality}
+              onChange={(event) => setForm((current) => ({ ...current, nationality: event.target.value }))}
+              className="w-full rounded-lg border border-stone-300 px-3 py-2 outline-none ring-stone-200 transition focus:ring"
+            />
+          </label>
+          <label className="block text-sm">
+            <span className="mb-1 block text-stone-600">Current School</span>
+            <input
+              value={form.current_school}
+              onChange={(event) => setForm((current) => ({ ...current, current_school: event.target.value }))}
+              className="w-full rounded-lg border border-stone-300 px-3 py-2 outline-none ring-stone-200 transition focus:ring"
+            />
+          </label>
+          <label className="block text-sm">
+            <span className="mb-1 block text-stone-600">Grade Level</span>
+            <input
+              value={form.grade_level}
+              onChange={(event) => setForm((current) => ({ ...current, grade_level: event.target.value }))}
+              className="w-full rounded-lg border border-stone-300 px-3 py-2 outline-none ring-stone-200 transition focus:ring"
+            />
+          </label>
+          <label className="block text-sm">
+            <span className="mb-1 block text-stone-600">Occupation</span>
+            <input
+              value={form.occupation}
+              onChange={(event) => setForm((current) => ({ ...current, occupation: event.target.value }))}
+              className="w-full rounded-lg border border-stone-300 px-3 py-2 outline-none ring-stone-200 transition focus:ring"
+            />
+          </label>
+          <label className="block text-sm">
+            <span className="mb-1 block text-stone-600">Parent Name</span>
+            <input
+              value={form.parent_name}
+              onChange={(event) => setForm((current) => ({ ...current, parent_name: event.target.value }))}
+              className="w-full rounded-lg border border-stone-300 px-3 py-2 outline-none ring-stone-200 transition focus:ring"
+            />
+          </label>
+          <label className="block text-sm">
+            <span className="mb-1 block text-stone-600">Parent Phone</span>
+            <input
+              value={form.parent_phone}
+              onChange={(event) => setForm((current) => ({ ...current, parent_phone: event.target.value }))}
               className="w-full rounded-lg border border-stone-300 px-3 py-2 outline-none ring-stone-200 transition focus:ring"
             />
           </label>

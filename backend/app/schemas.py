@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from typing import Optional
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -36,6 +36,12 @@ class CurrentUserOut(BaseModel):
 class StudentCreate(BaseModel):
     name: str = Field(..., min_length=1)
     phone: str = Field(..., min_length=1)
+    nickname: Optional[str] = Field(None)
+    dob: Optional[date] = Field(None)
+    gender: Optional[str] = Field(None)
+    nationality: Optional[str] = Field(None)
+    current_school: Optional[str] = Field(None)
+    occupation: Optional[str] = Field(None)
 
     @field_validator("name", "phone", mode="before")
     @classmethod
@@ -55,6 +61,12 @@ class StudentCreate(BaseModel):
 class StudentUpdate(BaseModel):
     name: Optional[str] = Field(None, min_length=1)
     phone: Optional[str] = Field(None, min_length=1)
+    nickname: Optional[str] = Field(None)
+    dob: Optional[date] = Field(None)
+    gender: Optional[str] = Field(None)
+    nationality: Optional[str] = Field(None)
+    current_school: Optional[str] = Field(None)
+    occupation: Optional[str] = Field(None)
 
     @field_validator("name", "phone", mode="before")
     @classmethod
@@ -77,6 +89,12 @@ class StudentOut(BaseModel):
     id: int
     name: str
     phone: str
+    nickname: Optional[str] = None
+    dob: Optional[date] = None
+    gender: Optional[str] = None
+    nationality: Optional[str] = None
+    current_school: Optional[str] = None
+    occupation: Optional[str] = None
 
 
 class CourseCreate(BaseModel):
@@ -159,3 +177,36 @@ class DashboardStatsOut(BaseModel):
     total_courses: int
     total_enrollments: int
     courses_analytics: list[CourseAnalytics]
+
+
+class TeacherCreate(BaseModel):
+    user_id: int
+    full_name: str = Field(..., min_length=1)
+    nickname: Optional[str] = Field(None)
+    phone: Optional[str] = Field(None)
+    specialty: Optional[str] = Field(None)
+    bio: Optional[str] = Field(None)
+    is_active: bool = True
+
+
+class TeacherUpdate(BaseModel):
+    user_id: Optional[int] = Field(None)
+    full_name: Optional[str] = Field(None, min_length=1)
+    nickname: Optional[str] = Field(None)
+    phone: Optional[str] = Field(None)
+    specialty: Optional[str] = Field(None)
+    bio: Optional[str] = Field(None)
+    is_active: Optional[bool] = Field(None)
+
+
+class TeacherOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    user_id: int
+    full_name: str
+    nickname: Optional[str] = None
+    phone: Optional[str] = None
+    specialty: Optional[str] = None
+    bio: Optional[str] = None
+    is_active: bool

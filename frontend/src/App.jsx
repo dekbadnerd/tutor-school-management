@@ -10,6 +10,7 @@ import EnrollmentsPage from './pages/EnrollmentsPage'
 import InvoicesPage from './pages/InvoicesPage'
 import LoginPage from './pages/Login'
 import StudentsPage from './pages/StudentsPage'
+import TeachersPage from './pages/TeachersPage'
 
 function App() {
   return (
@@ -27,6 +28,7 @@ function App() {
             <Route path="/" element={<Navigate to="/dashboard" replace />} />
             <Route path="/dashboard" element={<DashboardPage />} />
             <Route path="/students" element={<StudentsPage />} />
+            <Route path="/teachers" element={<TeachersPage />} />
             <Route path="/courses" element={<CoursesPage />} />
             <Route path="/enrollments" element={<EnrollmentsPage />} />
             <Route path="/invoices" element={<InvoicesPage />} />

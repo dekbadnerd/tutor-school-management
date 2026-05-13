@@ -8,6 +8,7 @@ export default function ShellLayout() {
   const navItems = [
     { to: '/dashboard', label: 'Dashboard' },
     { to: '/students', label: 'Students' },
+    { to: '/teachers', label: 'Teachers' },
     { to: '/courses', label: 'Courses' },
     { to: '/enrollments', label: 'Enrollments' },
     ...(['admin', 'receptionist'].includes(role) ? [{ to: '/invoices', label: 'Invoices' }] : []),
