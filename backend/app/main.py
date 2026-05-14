@@ -52,6 +52,26 @@ async def seed_demo_data() -> None:
 							nickname="Bobby", dob=date(2009, 8, 22), gender="Male",
 							nationality="American", current_school="International School", occupation="Student"
 						),
+						Student(
+							name="Carol Wang", phone="0900000003",
+							nickname="Carol", dob=date(2011, 3, 15), gender="Female",
+							nationality="Chinese", current_school="Beijing Academy", occupation="Student"
+						),
+						Student(
+							name="David Kumar", phone="0900000004",
+							nickname="Dave", dob=date(2010, 11, 8), gender="Male",
+							nationality="Indian", current_school="Delhi International", occupation="Student"
+						),
+						Student(
+							name="Emma Martinez", phone="0900000005",
+							nickname="Em", dob=date(2009, 6, 20), gender="Female",
+							nationality="Spanish", current_school="Madrid High", occupation="Student"
+						),
+						Student(
+							name="Frank Johnson", phone="0900000006",
+							nickname="Frank", dob=date(2011, 1, 10), gender="Male",
+							nationality="British", current_school="London School", occupation="Student"
+						),
 					]
 				)
 				await session.flush()
@@ -60,7 +80,7 @@ async def seed_demo_data() -> None:
 			if not teacher_count:
 				teacher_user = await session.scalar(select(User).where(User.username == "teacher"))
 				if teacher_user:
-					session.add(
+					session.add_all([
 						Teacher(
 							user_id=teacher_user.id,
 							full_name="Sensei Sato",
@@ -69,33 +89,67 @@ async def seed_demo_data() -> None:
 							specialty="Japanese",
 							bio="Experienced Japanese teacher with 10 years of experience.",
 							is_active=True,
-						)
-					)
+						),
+						Teacher(
+							user_id=teacher_user.id,
+							full_name="Ms. Emily Brown",
+							nickname="Emily",
+							phone="08087654321",
+							specialty="English",
+							bio="Native English speaker specializing in conversation.",
+							is_active=True,
+						),
+						Teacher(
+							user_id=teacher_user.id,
+							full_name="Mr. Lee Chen",
+							nickname="Lee",
+							phone="08098765432",
+							specialty="Mathematics",
+							bio="Math tutor with expertise in STEM education.",
+							is_active=True,
+						),
+					])
 					await session.flush()
 
 			course_count = await session.scalar(select(func.count()).select_from(Course))
 			if not course_count:
-				teacher = await session.scalar(select(Teacher).order_by(Teacher.id).limit(1))
-				teacher_id = teacher.id if teacher else 1
-				session.add_all(
-					[
-						Course(name="English Beginner", price=20000, max_seats=2, teacher_id=teacher_id),
-						Course(name="Japanese Beginner", price=20000, max_seats=2, teacher_id=teacher_id),
-					]
-				)
-				await session.flush()
+				teachers = (await session.execute(select(Teacher).order_by(Teacher.id))).scalars().all()
+				if teachers:
+					session.add_all(
+						[
+							Course(name="English Beginner", price=20000, max_seats=15, teacher_id=teachers[0].id),
+							Course(name="Japanese Beginner", price=20000, max_seats=12, teacher_id=teachers[0].id),
+							Course(name="English Intermediate", price=25000, max_seats=10, teacher_id=teachers[1].id),
+							Course(name="Math Advanced", price=30000, max_seats=8, teacher_id=teachers[2].id),
+							Course(name="TOEFL Prep", price=35000, max_seats=6, teacher_id=teachers[1].id),
+						]
+					)
+					await session.flush()
 
 			enrollment_count = await session.scalar(select(func.count()).select_from(Enrollment))
 			if not enrollment_count:
 				students = (await session.execute(select(Student).order_by(Student.id))).scalars().all()
 				courses = (await session.execute(select(Course).order_by(Course.id))).scalars().all()
+				from .models import InvoiceStatus
+				
 				if students and courses:
-					for student, course in list(zip(students, courses))[:2]:
+					enrollments_to_create = [
+						(students[0], courses[0]), (students[1], courses[0]), (students[2], courses[0]),
+						(students[3], courses[0]), (students[4], courses[1]), (students[5], courses[1]),
+						(students[0], courses[2]), (students[1], courses[2]), (students[2], courses[3]),
+						(students[3], courses[3]), (students[4], courses[4]), (students[5], courses[4]),
+					]
+					
+					for student, course in enrollments_to_create:
 						enrollment = Enrollment(student_id=student.id, course_id=course.id)
 						session.add(enrollment)
-						await session.flush() 
-
-						invoice = Invoice(enrollment_id=enrollment.id, amount=course.price)
+						await session.flush()
+						
+						# Create invoices with different statuses for variety
+						status = [InvoiceStatus.pending, InvoiceStatus.awaiting_confirmation, InvoiceStatus.paid][
+							enrollments_to_create.index((student, course)) % 3
+						]
+						invoice = Invoice(enrollment_id=enrollment.id, amount=course.price, status=status)
 						session.add(invoice)
 
 			await session.commit()

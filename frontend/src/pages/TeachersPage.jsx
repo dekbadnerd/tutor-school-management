@@ -51,15 +51,19 @@ export default function TeachersPage() {
     {
       key: 'is_active',
       label: 'Status',
-      render: (val) => (
-        <span
-          className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${
-            val ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'
-          }`}
-        >
-          {val ? 'Active' : 'Inactive'}
-        </span>
-      ),
+      render: (val) => {
+        const isActive = typeof val === 'object' && val !== null ? val.is_active === true : val === true;
+        
+        return (
+          <span
+            className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${
+              isActive ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'
+            }`}
+          >
+            {isActive ? 'Active' : 'Inactive'}
+          </span>
+        )
+      },
     },
   ]
 
@@ -105,7 +109,7 @@ export default function TeachersPage() {
       phone: teacher.phone || '',
       specialty: teacher.specialty || '',
       bio: teacher.bio || '',
-      is_active: teacher.is_active ?? true,
+      is_active: teacher.is_active === true, // Ensure boolean true/false
       user_id: teacher.user_id || '',
     })
     setIsModalOpen(true)
@@ -136,28 +140,33 @@ export default function TeachersPage() {
 
     try {
       setSaving(true)
-      const payload = {
-        ...form,
-        full_name,
-      }
       
-      // Clean up empty strings
-      Object.keys(payload).forEach(key => {
-        if (payload[key] === '') {
-          payload[key] = null
-        }
-      })
+      // Build payload - ALWAYS include is_active as explicit boolean
+      const payload = {
+        full_name,
+        nickname: form.nickname && form.nickname.trim() ? form.nickname : null,
+        phone: form.phone && form.phone.trim() ? form.phone : null,
+        specialty: form.specialty && form.specialty.trim() ? form.specialty : null,
+        bio: form.bio && form.bio.trim() ? form.bio : null,
+        is_active: form.is_active === true, // Ensure it's exactly true or false
+      }
 
       if (editTarget) {
-        // user_id shouldn't generally be updated easily but we keep it optional in schema
+        // Update existing teacher
         await updateTeacher(editTarget.id, payload)
         pushToast('Teacher updated', 'success')
       } else {
-        await createTeacher({ ...payload, user_id: parseInt(payload.user_id, 10) || 3 })
+        // Create new teacher
+        payload.user_id = parseInt(form.user_id, 10) || 3
+        await createTeacher(payload)
         pushToast('Teacher created', 'success')
       }
-      setIsModalOpen(false)
+      
+      // Reset form and close modal BEFORE fetching new data
       setForm(initialForm)
+      setIsModalOpen(false)
+      
+      // Fetch fresh data from server
       await fetchTeachers(true)
     } catch (error) {
       pushToast(error.message, 'error')
@@ -401,15 +410,19 @@ export default function TeachersPage() {
               rows={3}
             />
           </label>
-          <label className="flex items-center gap-2 text-sm mt-4">
-            <input
-              type="checkbox"
-              checked={form.is_active}
-              onChange={(e) => setForm((curr) => ({ ...curr, is_active: e.target.checked }))}
-              className="rounded border-stone-300 text-stone-900 focus:ring-stone-900"
-            />
-            <span className="text-stone-600 font-medium">Is Active</span>
-          </label>
+          <div className="block text-sm mt-4">
+            <label className="flex items-center gap-2">
+              <input
+                type="checkbox"
+                checked={form.is_active}
+                onChange={(e) => setForm((curr) => ({ ...curr, is_active: e.target.checked }))}
+                className="rounded border-stone-300 text-stone-900 focus:ring-stone-900"
+              />
+              <span className={`text-sm font-medium ${form.is_active ? 'text-emerald-600' : 'text-rose-600'}`}>
+                {form.is_active ? 'Active' : 'Inactive'}
+              </span>
+            </label>
+          </div>
         </form>
       </Modal>
 

@@ -25,13 +25,6 @@ import PageCard from '../components/PageCard'
 import { useToast } from '../components/useToast'
 import { getDashboardStats } from '../services/dashboard'
 
-const CHART_COLORS = [
-  '#10b981', // emerald
-  '#3b82f6', // blue
-  '#f59e0b', // amber
-  '#ec4899', // pink
-  '#8b5cf6', // purple
-]
 
 const StatCard = ({ label, value, icon, color }) => {
   const colorStyles = {
@@ -128,14 +121,15 @@ export default function DashboardPage() {
             {stats.courses_analytics && stats.courses_analytics.length > 0 && (
               <div className="space-y-6">
                 <h3 className="text-lg font-semibold text-stone-900">
-                  Course Analytics
+                  Course & Revenue Analytics
                 </h3>
 
+                {/* Row 1: Revenue by Course + Invoice Status Distribution */}
                 <div className="grid gap-6 lg:grid-cols-2">
-                  {/* Enrollments per Course - Bar Chart */}
+                  {/* Revenue by Course - Bar Chart */}
                   <div className="rounded-2xl border border-stone-200 bg-white p-6 shadow-sm">
                     <h4 className="mb-4 text-base font-medium text-stone-800">
-                      Enrollments per Course
+                      Revenue by Course
                     </h4>
                     <ResponsiveContainer width="100%" height={300}>
                       <BarChart data={stats.courses_analytics}>
@@ -144,52 +138,102 @@ export default function DashboardPage() {
                           dataKey="course_name"
                           tick={{ fontSize: 12, fill: '#78716c' }}
                         />
-                        <YAxis tick={{ fontSize: 12, fill: '#78716c' }} />
+                        <YAxis
+                          tick={{ fontSize: 12, fill: '#78716c' }}
+                          tickFormatter={(value) => `฿${(value / 1000).toFixed(0)}k`}
+                        />
                         <Tooltip
                           contentStyle={{
                             backgroundColor: '#fafaf9',
                             border: '1px solid #e7e5e4',
                             borderRadius: '8px',
                           }}
+                          formatter={(value) => `฿${Number(value).toLocaleString()}`}
                         />
                         <Bar
-                          dataKey="total_enrolled"
-                          fill="#10b981"
+                          dataKey="course_revenue"
+                          fill="#8b5cf6"
                           radius={[8, 8, 0, 0]}
                         />
                       </BarChart>
                     </ResponsiveContainer>
                   </div>
 
-                  {/* Student Distribution - Pie Chart */}
-                  <div className="rounded-2xl border border-stone-200 bg-white p-6 shadow-sm">
-                    <h4 className="mb-4 text-base font-medium text-stone-800">
-                      Student Distribution
-                    </h4>
-                    <ResponsiveContainer width="100%" height={300}>
-                      <PieChart>
-                        <Pie
-                          data={stats.courses_analytics}
-                          dataKey="total_enrolled"
-                          nameKey="course_name"
-                          cx="50%"
-                          cy="50%"
-                          outerRadius={80}
-                          label
-                        >
-                          {stats.courses_analytics.map((entry, index) => (
-                            <Cell
-                              key={`cell-${index}`}
-                              fill={CHART_COLORS[index % CHART_COLORS.length]}
-                            />
-                          ))}
-                        </Pie>
-                        <Tooltip />
-                      </PieChart>
-                    </ResponsiveContainer>
-                  </div>
+                  {/* Invoice Status Distribution - Pie Chart */}
+                  {stats.invoice_breakdown && stats.invoice_breakdown.length > 0 && (
+                    <div className="rounded-2xl border border-stone-200 bg-white p-6 shadow-sm">
+                      <h4 className="mb-4 text-base font-medium text-stone-800">
+                        Invoice Status Distribution
+                      </h4>
+                      <ResponsiveContainer width="100%" height={300}>
+                        <PieChart>
+                          <Pie
+                            data={stats.invoice_breakdown}
+                            dataKey="count"
+                            nameKey="status"
+                            cx="50%"
+                            cy="50%"
+                            outerRadius={80}
+                            label
+                          >
+                            {stats.invoice_breakdown.map((entry) => {
+                              let color = '#10b981' // emerald (paid)
+                              if (entry.status === 'awaiting_confirmation') {
+                                color = '#3b82f6' // blue
+                              } else if (entry.status === 'pending') {
+                                color = '#f59e0b' // amber
+                              }
+                              return (
+                                <Cell key={`cell-${entry.status}`} fill={color} />
+                              )
+                            })}
+                          </Pie>
+                          <Tooltip formatter={(value) => `${value} invoices`} />
+                        </PieChart>
+                      </ResponsiveContainer>
+                    </div>
+                  )}
                 </div>
 
+                {/* Row 2: Teacher Workload */}
+                {stats.teachers_analytics && stats.teachers_analytics.length > 0 && (
+                  <div className="rounded-2xl border border-stone-200 bg-white p-6 shadow-sm">
+                    <h4 className="mb-4 text-base font-medium text-stone-800">
+                      Teacher Workload
+                    </h4>
+                    <ResponsiveContainer width="100%" height={250}>
+                      <BarChart
+                        data={stats.teachers_analytics}
+                        layout="vertical"
+                        margin={{ top: 5, right: 30, left: 150, bottom: 5 }}
+                      >
+                        <CartesianGrid strokeDasharray="3 3" stroke="#e7e5e4" />
+                        <XAxis type="number" tick={{ fontSize: 12, fill: '#78716c' }} />
+                        <YAxis
+                          type="category"
+                          dataKey="teacher_name"
+                          tick={{ fontSize: 12, fill: '#78716c' }}
+                          width={140}
+                        />
+                        <Tooltip
+                          contentStyle={{
+                            backgroundColor: '#fafaf9',
+                            border: '1px solid #e7e5e4',
+                            borderRadius: '8px',
+                          }}
+                          formatter={(value) => `${value} students`}
+                        />
+                        <Bar
+                          dataKey="total_students"
+                          fill="#ec4899"
+                          radius={[0, 8, 8, 0]}
+                        />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
+                )}
+
+                {/* Row 3: Course Capacity Utilization + Course Details Table */}
                 <div className="grid gap-6 lg:grid-cols-2">
                   {/* Course Capacity Utilization - Stacked Bar Chart */}
                   <div className="rounded-2xl border border-stone-200 bg-white p-6 shadow-sm">

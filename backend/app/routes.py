@@ -5,7 +5,7 @@ from datetime import datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from fpdf import FPDF
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -184,7 +184,12 @@ async def list_teachers(
     session: AsyncSession = Depends(get_session),
     _current_user: User = Depends(require_roles(*READ_ROLES)),
 ) -> list[TeacherOut]:
-    result = await session.execute(select(Teacher).order_by(Teacher.id))
+    
+    result = await session.execute(
+        select(Teacher)
+        .order_by(Teacher.id)
+        .execution_options(populate_existing=True)
+    )
     return list(result.scalars().all())
 
 
@@ -232,6 +237,7 @@ async def update_teacher(
     session: AsyncSession = Depends(get_session),
     _current_user: User = Depends(require_roles(*WRITE_TEACHER_ROLES)),
 ) -> TeacherOut:
+    
     teacher = await session.get(Teacher, teacher_id)
     if teacher is None:
         raise HTTPException(status_code=404, detail="Teacher not found")
@@ -239,17 +245,18 @@ async def update_teacher(
     update_data = payload.model_dump(exclude_unset=True)
     if not update_data:
         raise HTTPException(status_code=400, detail="No fields to update")
-        
-    if "user_id" in update_data and update_data["user_id"] is not None:
+
+    if "user_id" in update_data:
         user = await session.get(User, update_data["user_id"])
         if not user:
             raise HTTPException(status_code=404, detail="User not found")
-
+    
     for key, value in update_data.items():
         setattr(teacher, key, value)
 
     await session.commit()
     await session.refresh(teacher)
+    
     return teacher
 
 
@@ -580,7 +587,7 @@ async def get_invoice_pdf(
     # 1. Header/Letterhead
     pdf.set_font("Helvetica", "B", 22)
     pdf.set_text_color(33, 37, 41)
-    pdf.cell(0, 12, "Ryota Japanese & English School", ln=True, align="C")
+    pdf.cell(0, 12, "Tutor School", ln=True, align="C")
     
     pdf.set_font("Helvetica", "", 11)
     pdf.set_text_color(100, 100, 100)
@@ -692,6 +699,16 @@ async def delete_enrollment(
     if enrollment is None:
         raise HTTPException(status_code=404, detail="Enrollment not found")
 
+    invoice = await session.scalar(select(Invoice).where(Invoice.enrollment_id == enrollment_id))
+    
+    if invoice and invoice.status == InvoiceStatus.paid:
+        # พ่น Error 400 กลับไป เดี๋ยว Frontend จะเอา detail ตรงนี้ไปขึ้น Popup สีแดงเอง
+        raise HTTPException(
+            status_code=400, 
+            detail="Cannot delete this enrollment because the student has already paid."
+        )
+
+    # ถ้าบิลยังเป็น pending หรือ awaiting_confirmation ก็ให้ลบทิ้งไปพร้อมกันได้เลย (Cascade ทำงานปกติ)
     await session.delete(enrollment)
     await session.commit()
 
@@ -760,7 +777,24 @@ async def get_dashboard_stats(
             "created_at": row.created_at,
         })
 
-    # Get course-level analytics
+    # Get invoice breakdown by status
+    invoice_status_data = await session.execute(
+        select(Invoice.status, func.count()).select_from(Invoice).group_by(Invoice.status)
+    )
+    
+    invoice_breakdown_dict = {}
+    for row in invoice_status_data.all():
+        status_value = row[0].value if hasattr(row[0], "value") else str(row[0])
+        invoice_breakdown_dict[status_value] = row[1]
+    
+    # Ensure all statuses are present (even with 0 count)
+    invoice_breakdown = [
+        {"status": "pending", "count": invoice_breakdown_dict.get("pending", 0)},
+        {"status": "awaiting_confirmation", "count": invoice_breakdown_dict.get("awaiting_confirmation", 0)},
+        {"status": "paid", "count": invoice_breakdown_dict.get("paid", 0)},
+    ]
+
+    # Get course-level analytics with revenue
     courses_data = await session.execute(
         select(Course.id, Course.name, Course.max_seats)
     )
@@ -776,6 +810,17 @@ async def get_dashboard_stats(
         )
         enrolled_count = int(enrolled_count or 0)
         
+        # Calculate course revenue (sum of paid invoices for this course)
+        course_revenue = await session.scalar(
+            select(func.sum(Invoice.amount))
+            .join(Enrollment, Invoice.enrollment_id == Enrollment.id)
+            .where(
+                (Enrollment.course_id == course_id) & 
+                (Invoice.status == InvoiceStatus.paid)
+            )
+        )
+        course_revenue = int(course_revenue or 0)
+        
         # Calculate utilization percentage
         utilization_percentage = (enrolled_count / max_seats * 100) if max_seats > 0 else 0
         
@@ -786,8 +831,32 @@ async def get_dashboard_stats(
                 total_enrolled=enrolled_count,
                 max_seats=max_seats,
                 utilization_percentage=round(utilization_percentage, 1),
+                course_revenue=course_revenue,
             )
         )
+
+    # Get teacher workload (students per teacher)
+    teachers_workload_stmt = (
+        select(
+            Teacher.id,
+            Teacher.full_name,
+            func.count(func.distinct(Enrollment.student_id)).label("student_count")
+        )
+        .join(Course, Teacher.id == Course.teacher_id)
+        .join(Enrollment, Course.id == Enrollment.course_id)
+        .where(Teacher.is_active == True)
+        .group_by(Teacher.id, Teacher.full_name)
+        .order_by(Teacher.full_name)
+    )
+    teachers_workload_data = await session.execute(teachers_workload_stmt)
+    
+    teachers_analytics = []
+    for row in teachers_workload_data.all():
+        teachers_analytics.append({
+            "teacher_id": row.id,
+            "teacher_name": row.full_name,
+            "total_students": row.student_count,
+        })
 
     return DashboardStatsOut(
         total_students=total_students or 0,
@@ -797,4 +866,6 @@ async def get_dashboard_stats(
         pending_revenue=pending_revenue,
         recent_invoices=recent_invoices,
         courses_analytics=courses_analytics,
+        invoice_breakdown=invoice_breakdown,
+        teachers_analytics=teachers_analytics,
     )

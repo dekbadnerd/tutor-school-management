@@ -162,6 +162,7 @@ class CourseAnalytics(BaseModel):
     total_enrolled: int
     max_seats: int
     utilization_percentage: float
+    course_revenue: int
 
 
 class RecentInvoice(BaseModel):
@@ -170,6 +171,19 @@ class RecentInvoice(BaseModel):
     amount: int
     status: str
     created_at: datetime
+
+
+class InvoiceBreakdown(BaseModel):
+    """Invoice status breakdown for dashboard"""
+    status: str
+    count: int
+
+
+class TeacherAnalytics(BaseModel):
+    """Teacher workload analytics for dashboard"""
+    teacher_id: int
+    teacher_name: str
+    total_students: int
 
 
 class DashboardStatsOut(BaseModel):
@@ -183,6 +197,8 @@ class DashboardStatsOut(BaseModel):
     pending_revenue: int
     recent_invoices: list[RecentInvoice]
     courses_analytics: list[CourseAnalytics]
+    invoice_breakdown: list[InvoiceBreakdown]
+    teachers_analytics: list[TeacherAnalytics]
 
 
 class TeacherCreate(BaseModel):
